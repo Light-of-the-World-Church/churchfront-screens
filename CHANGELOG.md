@@ -264,6 +264,9 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 - The destination is kept on this Mac, and Broadcast mode's destination list starts from it instead of YouTube
   (Custom RTMP when a custom address is set). The connector's `destination` sets both, and an unknown name is an
   error.
+### Fixed
+- A recording started in the same second as the last one (a stop and a start, or two starts) failed with "Cannot
+  Save", because both had the same file name. The second file gets " 2" after its name.
 
 ## 0.2.0 - 2026-12-01
 
