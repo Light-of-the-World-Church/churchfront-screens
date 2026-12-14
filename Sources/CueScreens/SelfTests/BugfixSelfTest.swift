@@ -430,6 +430,11 @@ enum BugfixSelfTest {
         check("web.bareHost", WebAddress.normalized("growchurch.de") == "https://growchurch.de")
         check("web.refusesFTP", WebAddress.normalized("ftp://growchurch.de") == nil)
         check("web.name", WebAddress.name(of: "https://www.growchurch.de/zeiten") == "growchurch.de")
+        // A stage website item keeps its address through a save and a reload.
+        var site = StageItem(kind: .website, box: Box(x: 0, y: 0, w: 900, h: 506))
+        site.address = "https://example.org/a"
+        let reloaded = (try? JSONEncoder().encode(site)).flatMap { try? JSONDecoder().decode(StageItem.self, from: $0) }
+        check("web.stageItemKeepsAddress", reloaded?.address == "https://example.org/a")
     }
 
     /// The app's name and the SCREENS wordmark stay in English in every language.
