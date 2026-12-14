@@ -267,6 +267,9 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 ### Fixed
 - A recording started in the same second as the last one (a stop and a start, or two starts) failed with "Cannot
   Save", because both had the same file name. The second file gets " 2" after its name.
+### Fixed
+- The media bin's Show filter on Video hid cameras and NDI sources, so Cameras and inputs looked empty. Live
+  inputs count as video, and Cameras and inputs isn't filtered.
 
 ## 0.2.0 - 2026-12-01
 
