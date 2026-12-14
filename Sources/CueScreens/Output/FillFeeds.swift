@@ -35,7 +35,8 @@ final class FillFeeds {
                 return feed?.frame()
             }, stop: { feed.stop() })
         case .web:
-            guard let url = URL(string: m.path) else { return }
+            // Only web pages: a library edited by hand or by the connector can't point a box at a local file.
+            guard let url = WebAddress.url(m.path) else { return }
             let feed = WebFeed(url: url)
             feed.start()
             h = Held(frame: { feed.frame() }, stop: { MainActor.assumeIsolated { feed.stop() } })
