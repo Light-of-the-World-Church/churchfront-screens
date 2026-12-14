@@ -72,6 +72,20 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 - Dragging a picture or video from the media bin no longer quits the app. The drag offered the item as a file URL
   but couldn't hand one out, and a drop target that asked for it hit CoreTransferable's "Expected URL" trap.
   Media bin items now hand out their file; other commands turn the drop down.
+- ffmpeg stopping while frames were still being sent to it (a failed stream, a lost server) could end the whole
+  app with SIGPIPE. The app now ignores SIGPIPE and the stream's pipe reports the error instead, so the stream
+  shows as failed and everything else keeps running.
+- Ending a stream could leave ffmpeg running and still sending: the sound input never ends by itself, and the
+  stop waited behind a write that ffmpeg was no longer reading. ffmpeg now gets `-shortest`, the app's pipe ends are
+  close-on-exec, and stopping sends SIGTERM after 3 s and SIGKILL after 6 s without waiting on the write queue.
+- An old stream's ffmpeg exiting late could stop the stream that replaced it. Each stream has a number, and only
+  the one running now can fail.
+- A server that stops taking the stream (a half-closed connection) left the stream showing as live while nothing
+  went out. After 20 s with nothing taken, the stream fails with that reason; the connector's status shows it as
+  `stream_failed`.
+- The destination is kept on this Mac, and Broadcast mode's destination list starts from it instead of YouTube
+  (Custom RTMP when a custom address is set). The connector's `destination` sets both, and an unknown name is an
+  error.
 
 ## 0.2.0 - 2026-12-01
 
