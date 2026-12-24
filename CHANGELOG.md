@@ -227,6 +227,23 @@ All notable changes to Churchfront Screens are recorded here. The format follows
   11 points.
 - Show's macro buttons no longer drag onto slides, and Edit > Macros' empty note no longer mentions dragging. Macros
   go onto a slide in the slide editor (Actions > Add action), or from the Macros drawer under Edit > Slides.
+- Every screen moves to the slide that was clicked. Now and then a screen (the stream, the stage or a side screen)
+  stayed on the last slide's words.
+- Scrolling a playlist's slides no longer springs back or gets stuck partway, which left the sidebar as the only way
+  to move to another section.
+- Clicking an item in the sidebar goes to it even right after a mouse-wheel scroll, when the click used to be ignored.
+- A slide show changing slides by itself no longer pulls the view back while you scroll through other songs. Clicking
+  a slide, pressing Next or picking an item in the sidebar follows the live slide again.
+- The macro editor in Settings no longer starts under the window's title bar, which cut off the search field, the
+  macro's name, color and Run it now, and the top of the list of steps to add.
+- Words with chords above them follow the stage item's text position; they always sat at the top left.
+- A lower third with no accent or no word build, and a picture box with no border, stay that way after a relaunch;
+  they came back with the default ones.
+- A look's stream settings (the scripture lower third and the sermon picture box) are kept when the library is
+  read again; they were dropped at every launch, so they seemed to vanish after an update.
+- Installing an update no longer stops at the Quit question, so an overnight install finishes by itself.
+- When the library's settings file can't be read at launch (for example, macOS has not yet allowed a new build to
+  use the Documents folder), the app says so instead of quietly starting on the starting looks and themes.
 
 ### Added
 - Language: the app's labels and help text can be German. Settings, General, Language picks English, Deutsch or
