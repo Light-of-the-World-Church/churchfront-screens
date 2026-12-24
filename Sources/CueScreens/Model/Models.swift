@@ -405,7 +405,8 @@ struct Slide: Codable, Hashable, Identifiable {
         var s = self
         let words = inReadingOrder.filter { $0.kind == .text && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
             .map(\.tidyText).joined(separator: "\n")
-        s.elements = words.isEmpty ? [] : [SlideElement(text: words)]
+        // The slide's own id: a new one each time made every redraw look like a change of words.
+        s.elements = words.isEmpty ? [] : [SlideElement(id: id, text: words)]
         s.background = nil               // a lower third never covers the stream
         s.design = nil                   // the theme's own box is 16:9
         return s
