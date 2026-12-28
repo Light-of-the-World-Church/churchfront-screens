@@ -37,12 +37,22 @@ struct TextGlow: Codable, Hashable {
 struct TextGradient: Codable, Hashable {
     var color: RGBA = RGBA(r: 202 / 255, g: 231 / 255, b: 249 / 255)
     var angle: Double = 90               // degrees: 90 is top to bottom, 0 left to right
+    var stops: [GradientStop]? = nil     // ours: two or more colors of its own; nil fades the text color to `color`
+    var radial = false                   // ours: from the middle outwards
 
     init() {}
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self); let d = TextGradient()
         color = (try? c.decode(RGBA.self, forKey: .color)) ?? d.color
         angle = (try? c.decode(Double.self, forKey: .angle)) ?? d.angle
+        stops = try? c.decode([GradientStop].self, forKey: .stops)
+        radial = (try? c.decode(Bool.self, forKey: .radial)) ?? false
+    }
+
+    /// Its colors in order, over `base` when it has none of its own.
+    func colors(over base: RGBA) -> [GradientStop] {
+        if let s = stops, s.count > 1 { return s.sorted { $0.at < $1.at } }
+        return [GradientStop(color: base, at: 0), GradientStop(color: color, at: 1)]
     }
 }
 
@@ -51,6 +61,15 @@ struct LineBox: Codable, Hashable {
     var color: RGBA = RGBA(r: 0, g: 0, b: 0, a: 0.7)
     var padding: Double = 18             // left and right; top and bottom take half
     var radius: Double = 8
+    // Ours, as ProPresenter's line mask: how wide each box is, taller by, and moved down by.
+    enum Fit: String, Codable, CaseIterable {
+        case line, widest, box
+        var title: String { switch self { case .line: "Each line"; case .widest: "The widest line"; case .box: "The whole box" } }
+    }
+    var fit: Fit = .line
+    var taller: Double? = nil            // nil is the classic half padding above and below
+    var down: Double = 0
+    var fade: TextGradient? = nil
 
     init() {}
     init(from decoder: Decoder) throws {
@@ -58,6 +77,10 @@ struct LineBox: Codable, Hashable {
         color = (try? c.decode(RGBA.self, forKey: .color)) ?? d.color
         padding = (try? c.decode(Double.self, forKey: .padding)) ?? d.padding
         radius = (try? c.decode(Double.self, forKey: .radius)) ?? d.radius
+        fit = (try? c.decode(Fit.self, forKey: .fit)) ?? .line
+        taller = try? c.decode(Double.self, forKey: .taller)
+        down = (try? c.decode(Double.self, forKey: .down)) ?? 0
+        fade = try? c.decode(TextGradient.self, forKey: .fade)
     }
 }
 

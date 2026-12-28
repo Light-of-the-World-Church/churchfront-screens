@@ -30,29 +30,35 @@ struct ScreenComposite: View {
         let ownCanvasMedia = canvas.map { live.canvasMedia[$0.id] != nil } ?? false
         let slideShown = slideItem(look)
         let announce = announcementItem(look)
+        let words = screen?.wordsCanvas ?? canvasSize
         return ZStack {
             Color.black
             // The media layer covers the whole screen whatever its shape; the
             // words and overlays below stay on the 1920 by 1080 design, fitted.
-            CanvasCover {
-                // Each layer changes with its own transition.
-                LayerTransition(key: shownMedia.map { AnyHashable($0.id) }, item: shownMedia,
-                                transition: ownMedia ?? live.mediaTransitionNow, opaque: true) { m in
-                    if let canvas {
-                        CanvasPartView(media: m, canvas: canvas, part: screen?.canvasPart ?? CanvasPart(), ownMedia: ownCanvasMedia)
-                    } else {
-                        MediaLayerView(media: m, usesLivePlayer: m.id != store.show.logo?.id || live.media != nil)
-                    }
+            mediaLayer(shownMedia, canvas: canvas, part: screen?.canvasPart ?? CanvasPart(), own: ownCanvasMedia, words: words)
+            // Ours: boxes of frosted glass, a blurred copy of the media cut to them.
+            if shownMedia != nil {
+                ForEach(glass(slideShown, announce), id: \.self) { r in
+                    mediaLayer(shownMedia, canvas: canvas, part: screen?.canvasPart ?? CanvasPart(), own: ownCanvasMedia, words: words, blur: r)
+                        .mask {
+                            CanvasFit(canvas: words, background: .clear) {
+                                ZStack(alignment: .topLeading) {
+                                    glassShapes(slideShown, r, s_transition(slideShown))
+                                    glassShapes(announce, r, ownWords ?? live.announceTransitionNow)
+                                }
+                                .environment(\.wordsCanvas, words)
+                            }
+                        }
                 }
             }
-            CanvasFit(background: .clear) {
+            CanvasFit(canvas: words, background: .clear) {
             ZStack(alignment: .topLeading) {
                 // A theme's background is what shows when there's no media: it
                 // never covers the media a slide fires.
                 LayerTransition(key: slideShown?.key, item: slideShown, transition: s_transition(slideShown), opaque: false,
                                 exitLength: { $0.outLength }) { s in
                     if let lt = s.lowerThird {
-                        LowerThirdView(design: lt, words: s.slide.plainText).environment(\.buildStart, s.start)
+                        FitDesign { LowerThirdView(design: lt, words: s.slide.plainText) }.environment(\.buildStart, s.start)
                     } else {
                         SlideCanvas(slide: s.slide, theme: s.theme, drawThemeBackground: shownMedia == nil, live: true)
                             .environment(\.buildStart, s.start)
@@ -66,25 +72,56 @@ struct ScreenComposite: View {
                 }
                 if look.layers.contains(.props) {
                     ForEach(store.show.props.filter { live.props.contains($0.id) }) { prop in
-                        ZStack(alignment: .topLeading) {
+                        FitDesign { ZStack(alignment: .topLeading) {
                             ForEach(prop.elements) { e in ElementView(element: e, theme: store.defaultTheme, useThemeBox: false, live: true) }
                         }
-                        .frame(width: canvasSize.width, height: canvasSize.height, alignment: .topLeading)
+                        .frame(width: canvasSize.width, height: canvasSize.height, alignment: .topLeading) }
                         .transition(.opacity)
                     }
                 }
                 if look.layers.contains(.messages), let msg = live.message,
                    let def = store.show.messages.first(where: { $0.id == msg.id }) {
-                    ElementView(element: SlideElement(text: msg.text, box: def.box, style: def.style, fill: def.fill),
-                                theme: store.defaultTheme, useThemeBox: false)
+                    FitDesign { ElementView(element: SlideElement(text: msg.text, box: def.box, style: def.style, fill: def.fill),
+                                theme: store.defaultTheme, useThemeBox: false) }
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
             .animation(fade, value: live.props)
             .animation(fade, value: live.message)
             .overlay {
-                if let k = TestPatterns.shared.active[screenID] { TestPatternView(kind: k, screenName: screen?.name ?? "") }
+                if let k = TestPatterns.shared.active[screenID] { FitDesign { TestPatternView(kind: k, screenName: screen?.name ?? "") } }
             }
+            .environment(\.wordsCanvas, words)
+            }
+        }
+    }
+
+    /// The media layer, changing with its own transition; `blur` for the copy behind glass boxes.
+    private func mediaLayer(_ shown: MediaRef?, canvas: MediaCanvas?, part: CanvasPart, own: Bool, words: CGSize, blur: Double = 0) -> some View {
+        CoverScreen(canvas: canvas == nil ? words : canvasSize) {
+            // Each layer changes with its own transition.
+            LayerTransition(key: shown.map { AnyHashable($0.id) }, item: shown, transition: ownMedia ?? live.mediaTransitionNow, opaque: true) { m in
+                if let canvas {
+                    CanvasPartView(media: m, canvas: canvas, part: part, ownMedia: own)
+                } else {
+                    MediaLayerView(media: m, usesLivePlayer: m.id != store.show.logo?.id || live.media != nil)
+                }
+            }
+            .modifier(OptionalBlur(radius: blur))
+        }
+    }
+
+    private func glass(_ a: ShownSlide?, _ b: ShownSlide?) -> [Double] {
+        // The slide that just left keeps its glass until its change is over.
+        let left = live.leftSlide.flatMap { live.playSlide($0)?.slide.backdropBlurs } ?? []
+        return Array(Set((a?.slide.backdropBlurs ?? []) + (b?.slide.backdropBlurs ?? []) + left)).sorted()
+    }
+
+    private func glassShapes(_ s: ShownSlide?, _ radius: Double, _ t: Transition) -> some View {
+        LayerTransition(key: s?.key, item: s, transition: t, opaque: false, exitLength: { $0.outLength }) { s in
+            if s.lowerThird == nil {
+                BackdropShapes(slide: s.slide, theme: s.theme, radius: radius)
+                    .environment(\.buildStart, s.start).environment(\.buildClicks, s.clicks)
             }
         }
     }
@@ -137,10 +174,11 @@ struct ShownSlide: Equatable {
     /// Seconds its words take to build out, the longest of its text boxes; 0 when none do.
     var outLength: Double {
         if let lt = lowerThird { return lt.outLength }
-        return slide.elements.filter { $0.kind == .text }.compactMap { e -> Double? in
+        let objects = slide.elements.compactMap(\.arrival).filter(\.leaves).map(\.duration).max() ?? 0     // ours
+        return max(objects, slide.elements.filter { $0.kind == .text }.compactMap { e -> Double? in
             guard let a = e.textStyle(theme.text).animation, a.buildOut else { return nil }
             return a.outLength(units: a.estimatedUnits(e.text))
-        }.max() ?? 0
+        }.max() ?? 0)
     }
 }
 
@@ -235,7 +273,7 @@ struct StageItemView: View {
         case .nextText: lyrics(live.nextSlide)
         case .notes: text(live.currentSlide?.slide.notes ?? "")
         case .clock:
-            text(Self.clock(item.clockFormat ?? "h:mm:ss").string(from: live.now), mono: true)
+            text(Self.clock(item.clockFormat ?? (AppFormat.hours24 ? "H:mm:ss" : "h:mm:ss")).string(from: live.now), mono: true)
         case .timer:
             let def = store.show.timers.first { $0.id == item.timerID }
             let v = live.timerValue(item.timerID)
@@ -263,16 +301,21 @@ struct StageItemView: View {
             // The song's key rides with the section when it has a chord chart.
             let key = live.presentation(for: live.slide).flatMap { $0.playKey ?? $0.chartKey }
             let showKey = (item.showKey ?? true) && live.currentSlide?.slide.chords != nil
-            text((item.prefix ?? "") + (live.currentSlide?.group.name ?? "") + (showKey ? (key.map { "  ·  Key \($0)" } ?? "") : ""))
+            text((item.prefix ?? "") + (live.currentSlide?.group.name ?? "") + (showKey ? (key.map { L10n.t("  ·  Key \($0)") } ?? "") : ""))
         case .nextGroup:
             let cur = live.currentSlide, next = live.nextSlide
-            text(next.map { $0.group.id != cur?.group.id ? (item.prefix ?? "Next: ") + $0.group.name : "" } ?? "")
+            text(next.map { $0.group.id != cur?.group.id ? (item.prefix ?? L10n.t("Next: ")) + $0.group.name : "" } ?? "")
         case .playlistItem: text((item.prefix ?? "") + (live.presentation(for: live.slide)?.name ?? ""))
+        case .nextPlaylistItem: text(live.nextItemTitle.map { (item.prefix ?? L10n.t("Next: ")) + $0 } ?? "")
         case .videoCountdown:
             if let r = live.videoRemaining { text(Live.format(seconds: r), mono: true) }
         case .screen:
             if let id = item.screenID {
                 FillSourceView(source: .screen(id), size: CGSize(width: item.box.w, height: item.box.h), live: true)
+            }
+        case .website:
+            if let a = item.address, !a.isEmpty {
+                FillSourceView(source: .media(MediaRef(path: a, kind: .web)), size: CGSize(width: item.box.w, height: item.box.h), live: true)
             }
         case .playback:
             // From the playback app: where the band is, and what comes next.
@@ -287,7 +330,7 @@ struct StageItemView: View {
                             .font(font(item.size * 0.55).monospacedDigit()).foregroundStyle(item.labelColor?.color ?? .gray)
                     }
                     if let n = sync.nextSection {
-                        Text("\(n.name) in \(SyncTool.time(max(0, n.start - sync.position)))")
+                        Text(L10n.t("\(n.name) in \(SyncTool.time(max(0, n.start - sync.position)))"))
                             .font(font(item.size * 0.55, .semibold))
                             .foregroundStyle(item.accentColor?.color ?? Color(red: 0.31, green: 0.85, blue: 0.77))
                     }

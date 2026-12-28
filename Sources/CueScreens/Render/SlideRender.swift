@@ -81,6 +81,71 @@ struct CanvasCover<Content: View>: View {
     }
 }
 
+// MARK: - Screens of other shapes (ours)
+
+private struct MediaCanvasKey: EnvironmentKey { static let defaultValue = canvasSize }
+private struct WordsCanvasKey: EnvironmentKey { static let defaultValue = canvasSize }
+
+extension EnvironmentValues {
+    /// The canvas the media layer fills: 1920 by 1080, or as wide as a screen wider than 16:9, so a picture made for an LED wall shows whole.
+    var mediaCanvas: CGSize {
+        get { self[MediaCanvasKey.self] }
+        set { self[MediaCanvasKey.self] = newValue }
+    }
+    /// The canvas the words are being laid on: 1920 by 1080, or wider on a screen wider than 16:9.
+    var wordsCanvas: CGSize {
+        get { self[WordsCanvasKey.self] }
+        set { self[WordsCanvasKey.self] = newValue }
+    }
+}
+
+/// Lays something designed at `design` in the middle of the words canvas, as large as fits.
+struct FitDesign<Content: View>: View {
+    var design: CGSize = canvasSize
+    @Environment(\.wordsCanvas) private var words
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        if design == words {
+            content()
+        } else {
+            let s = min(words.width / design.width, words.height / design.height)
+            content()
+                .frame(width: design.width, height: design.height, alignment: .topLeading)
+                .scaleEffect(s)
+                .frame(width: words.width, height: words.height)
+        }
+    }
+
+    /// Where a design lands on the words canvas.
+    static func rect(_ design: CGSize, in words: CGSize) -> CGRect {
+        let s = min(words.width / design.width, words.height / design.height)
+        let w = design.width * s, h = design.height * s
+        return CGRect(x: (words.width - w) / 2, y: (words.height - h) / 2, width: w, height: h)
+    }
+}
+
+/// A picture that covers a canvas of any shape: drawn at the canvas's own shape when it is wider than 16:9, else a 1920 by 1080 one over it.
+struct CoverDesign<Content: View>: View {
+    var size: CGSize
+    @ViewBuilder var content: () -> Content
+    var body: some View {
+        if size == canvasSize { content() }
+        else if size.width / size.height > canvasSize.width / canvasSize.height { content().environment(\.mediaCanvas, size).frame(width: size.width, height: size.height) }
+        else { CanvasCover { content() }.frame(width: size.width, height: size.height) }
+    }
+}
+
+/// The media layer in a window: on a screen wider than 16:9 it fills the screen's own shape, else it covers as before.
+struct CoverScreen<Content: View>: View {
+    var canvas: CGSize
+    @ViewBuilder var content: () -> Content
+    var body: some View {
+        if canvas == canvasSize { CanvasCover { content() } }
+        else { CanvasFit(canvas: canvas, background: .clear) { content().environment(\.mediaCanvas, canvas) } }
+    }
+}
+
 // MARK: - Text
 
 extension TextStyle {
@@ -128,6 +193,8 @@ struct StyledText: View {
     var style: TextStyle
     /// Words formatted one by one over `text`.
     var spans: [TextSpan]? = nil
+    /// Ours: the box it is set in, for looks the Mac's own text system lays out (`ExactTextView`).
+    var box: CGSize? = nil
     @Environment(\.buildStart) private var buildStart
     @Environment(\.buildNow) private var buildNow
     @Environment(\.buildClicks) private var buildClicks
@@ -152,7 +219,7 @@ struct StyledText: View {
         let filled = fitted.map { sp in
             var sp = sp
             if let now, sp.text.contains("{") { sp.text = TextTokens.fill(sp.text, now: now) }
-            sp.text = style.cased(sp.text)
+            sp.text = sp.upper.map { $0 ? sp.text.uppercased() : sp.text } ?? style.cased(sp.text)
             return sp
         }
         return style.list == .none ? filled : listed(filled)
@@ -209,7 +276,16 @@ struct StyledText: View {
         return start.addingTimeInterval(a.buildLength(units: a.estimatedUnits(text)) + 0.1)
     }
 
-    private func layers(_ rs: [TextSpan], clock: BuildClock) -> some View {
+    @ViewBuilder private func layers(_ rs: [TextSpan], clock: BuildClock) -> some View {
+        if style.needsExact || rs.contains(where: { $0.look.needsExact }) {
+            if let box { ExactTextView(runs: rs, style: style, size: box, clock: clock) }
+            else { GeometryReader { g in ExactTextView(runs: rs, style: style, size: g.size, clock: clock) } }
+        } else {
+            plainLayers(rs, clock: clock)
+        }
+    }
+
+    private func plainLayers(_ rs: [TextSpan], clock: BuildClock) -> some View {
         let anim = style.animation
         let highlights = rs.contains { $0.highlight != nil }
         return ZStack {
@@ -321,7 +397,22 @@ struct ElementView: View {
         let box = (useThemeBox && element.kind == .text && element.box == .safe) ? theme.textBox : element.box
         let style = element.textStyle(theme.text)
         ZStack(alignment: style.frameAlignment) {
-            if element.kind != .shape {
+            if element.kind != .shape, element.drawsOwnOutline || element.cutsOut {
+                // Ours: a free outline, a gradient or dashes behind the words, and words cut out of their box.
+                if element.cutsOut, element.kind == .text {
+                    ZStack {
+                        OutlineView(element: element, fill: element.fill ?? .black, stroke: element.stroke, size: CGSize(width: box.w, height: box.h))
+                        words(style, box).blendMode(.destinationOut)
+                    }
+                    .compositingGroup()
+                } else {
+                    OutlineView(element: element, fill: element.fill, stroke: element.stroke, size: CGSize(width: box.w, height: box.h))
+                }
+                if let src = element.source, !(element.kind == .text && element.sourceFillsText) {
+                    FillSourceView(source: src, size: CGSize(width: box.w, height: box.h), live: live)
+                        .frame(width: box.w, height: box.h).mask { OutlineShape(element: element) }
+                }
+            } else if element.kind != .shape {
                 if let fill = element.fill {
                     RoundedRectangle(cornerRadius: element.cornerRadius).fill(fill.color)
                 }
@@ -336,21 +427,19 @@ struct ElementView: View {
             }
             switch element.kind {
             case .text:
-                if let src = element.source, element.sourceFillsText {
+                if element.cutsOut {
+                    EmptyView()          // drawn as holes in the box above
+                } else if let src = element.source, element.sourceFillsText {
                     // The letters cut out of a picture, a video or a live source.
                     FillSourceView(source: src, size: CGSize(width: box.w, height: box.h), live: live)
                         .frame(width: box.w, height: box.h)
                         .mask {
-                            StyledText(text: element.text, style: style, spans: element.spans)
-                                .padding(element.fill == nil ? 0 : 16)
-                                .frame(width: box.w, height: box.h, alignment: style.frameAlignment)
+                            words(style, box)
                         }
                 } else if let sc = style.scroll {
                     ScrollingText(element: element, style: style, scroll: sc, size: CGSize(width: box.w, height: box.h), live: live)
                 } else {
-                    StyledText(text: element.text, style: style, spans: element.spans)
-                        .padding(element.fill == nil ? 0 : 16)
-                        .frame(width: box.w, height: box.h, alignment: style.frameAlignment)
+                    words(style, box)
                 }
             case .image:
                 if let path = element.imagePath, let img = ImageCache.shared.image(path) {
@@ -378,7 +467,16 @@ struct ElementView: View {
                 x: element.dropShadow?.x ?? 0, y: element.dropShadow?.y ?? 0)
         .opacity(element.opacity)
         .rotationEffect(.degrees(element.rotation))
+        .modifier(ArrivalEffect(arrival: element.arrival, size: CGSize(width: box.w, height: box.h)))
         .position(x: box.x + box.w / 2, y: box.y + box.h / 2)
+    }
+
+    /// The words set in their box, a little in from a filled one (an exact box places its words itself).
+    private func words(_ style: TextStyle, _ box: Box) -> some View {
+        let pad: Double = element.fill == nil || style.exact ? 0 : 16
+        return StyledText(text: element.text, style: style, spans: element.spans, box: CGSize(width: max(1, box.w - 2 * pad), height: max(1, box.h - 2 * pad)))
+            .padding(pad)
+            .frame(width: box.w, height: box.h, alignment: style.frameAlignment)
     }
 }
 
@@ -403,6 +501,10 @@ struct ScrollingText: View {
     /// How long one pass of the words is, along the way they move.
     private var length: Double {
         var st = style; st.shrinkToFit = false
+        if exact {
+            st.vAlign = .top
+            return ExactLayout.height(RichText.fit(element.spans ?? [TextSpan(text: element.text)], to: element.text), st, width: size.width)
+        }
         let font = NSFont(name: style.font, size: style.size) ?? NSFont.systemFont(ofSize: style.size, weight: .bold)
         let text = style.cased(element.text) as NSString
         if scroll.direction == .left {
@@ -414,11 +516,17 @@ struct ScrollingText: View {
         return Double(r.height) + style.lineSpacing * Double(text.components(separatedBy: "\n").count)
     }
 
+    /// Ours: words the Mac's text system lays out scroll upwards as they stand; sideways they go on one line, drawn as before.
+    private var exact: Bool { scroll.direction != .left && (style.needsExact || element.spans?.contains { $0.look.needsExact } == true) }
+
     private func moving(at now: Date?) -> some View {
         var st = style; st.shrinkToFit = false
+        if scroll.direction == .left { st.exact = false; st.justified = false; st.lineHeight = 1; st.paragraphSpacing = 0; st.smallCaps = false; st.gradient?.stops = nil; st.gradient?.radial = false }
+        if exact { st.vAlign = .top }
         let one = scroll.direction == .left ? element.text.replacingOccurrences(of: "\n", with: "   ") : element.text
-        let words = StyledText(text: one, style: st, spans: scroll.direction == .left ? nil : element.spans)
-        let len = max(1, length), period = len + scroll.gap
+        let len = max(1, length)
+        let words = StyledText(text: one, style: st, spans: scroll.direction == .left ? nil : element.spans, box: exact ? CGSize(width: size.width, height: len) : nil)
+        let period = len + scroll.gap
         let travelled = now.map { ($0.timeIntervalSinceReferenceDate * scroll.speed).truncatingRemainder(dividingBy: period) } ?? 0
         let span = scroll.direction == .left ? size.width : size.height
         let copies = Int((span / period).rounded(.up)) + 1
@@ -428,7 +536,8 @@ struct ScrollingText: View {
                 if scroll.direction == .left {
                     words.fixedSize().frame(height: size.height, alignment: .center).offset(x: at)
                 } else {
-                    words.frame(width: size.width).fixedSize(horizontal: false, vertical: true).offset(y: at)
+                    if exact { words.frame(width: size.width, height: len, alignment: .top).offset(y: at) }
+                    else { words.frame(width: size.width).fixedSize(horizontal: false, vertical: true).offset(y: at) }
                 }
             }
         }
@@ -457,6 +566,11 @@ struct ShapeView: View {
         let fill = (element.fill ?? (element.shape == .line ? .clear : RGBA(r: 1, g: 1, b: 1, a: 0.9))).color
         let stroke = (element.stroke ?? .white).color
         let lw = element.shape == .line ? max(2, element.strokeWidth) : element.strokeWidth
+        if element.drawsOwnOutline {
+            let e = { var e = element; e.strokeWidth = lw; return e }()
+            OutlineView(element: e, fill: element.shape == .line ? nil : element.fill ?? RGBA(r: 1, g: 1, b: 1, a: 0.9), stroke: element.stroke ?? .white,
+                        size: CGSize(width: element.box.w, height: element.box.h))
+        } else {
         switch element.shape {
         case .rectangle:
             RoundedRectangle(cornerRadius: element.cornerRadius).fill(fill)
@@ -467,6 +581,8 @@ struct ShapeView: View {
             TriangleShape().fill(fill).overlay { if lw > 0 { TriangleShape().stroke(stroke, style: StrokeStyle(lineWidth: lw, lineJoin: .round)) } }
         case .line:
             LineShape().stroke(stroke, style: StrokeStyle(lineWidth: lw, lineCap: .round))
+        default: EmptyView()             // drawn above
+        }
         }
     }
 }
@@ -475,11 +591,13 @@ struct ShapeView: View {
 struct ShapeMask: View {
     var element: SlideElement
     var body: some View {
+        if element.drawsOwnOutline, element.shape != .line { OutlineShape(element: element) } else {
         switch element.shape {
         case .rectangle: RoundedRectangle(cornerRadius: element.cornerRadius)
         case .ellipse: Ellipse()
         case .triangle: TriangleShape()
-        case .line: Rectangle()
+        default: Rectangle()
+        }
         }
     }
 }
@@ -506,25 +624,46 @@ struct SlideCanvas: View {
     /// For thumbnails and the editor: the media this slide fires, drawn
     /// under its words the way it will look live.
     var showsSlideMedia = false
+    @Environment(\.wordsCanvas) private var words
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             if showsSlideMedia, let m = slide.media, m.kind != .audio {
-                SlideMediaStill(media: m)
+                FitDesign(design: slide.designSize) { CoverDesign(size: slide.designSize) { SlideMediaStill(media: m) } }
+                BackdropPanes(slide: slide, theme: theme) { FitDesign(design: slide.designSize) { CoverDesign(size: slide.designSize) { SlideMediaStill(media: m) } } }
             } else if drawThemeBackground {
                 if theme.background.a > 0 { theme.background.color }
-                if let m = theme.media { MediaLayerView(media: m, usesLivePlayer: false) }
+                if let m = theme.media {
+                    CoverDesign(size: words) { MediaLayerView(media: m, usesLivePlayer: false) }
+                    BackdropPanes(slide: slide, theme: theme) { CoverDesign(size: words) { MediaLayerView(media: m, usesLivePlayer: false) } }
+                }
             }
-            if let bg = slide.background { bg.color }    // this slide's own color
-            ForEach(slide.elements) { e in ElementView(element: e, theme: theme, live: live) }
+            FitDesign(design: slide.designSize) {
+                ZStack(alignment: .topLeading) {
+                    if let bg = slide.background { bg.color }    // this slide's own color
+                    if live, slide.hasRules {
+                        // Ours: objects that come and go with a timer.
+                        TimelineView(.periodic(from: .now, by: 0.5)) { ctx in
+                            ZStack(alignment: .topLeading) {
+                                Color.clear
+                                ForEach(slide.showing(at: ctx.date).elements) { e in ElementView(element: e, theme: theme, live: live) }
+                            }
+                        }
+                    } else {
+                        ForEach(slide.elements) { e in ElementView(element: e, theme: theme, live: live) }
+                    }
+                }
+                .frame(width: slide.designSize.width, height: slide.designSize.height, alignment: .topLeading)
+            }
         }
-        .frame(width: canvasSize.width, height: canvasSize.height, alignment: .topLeading)
+        .frame(width: words.width, height: words.height, alignment: .topLeading)
     }
 }
 
 /// The media a slide fires, as a still, filling the canvas.
 struct SlideMediaStill: View {
     var media: MediaRef
+    @Environment(\.mediaCanvas) private var canvasSize
     var body: some View {
         switch media.kind {
         case .image, .video:
@@ -538,7 +677,7 @@ struct SlideMediaStill: View {
                 Label(media.name, systemImage: media.kind == .camera ? "video.fill" : media.kind == .window ? "macwindow" : "dot.radiowaves.left.and.right")
                     .font(.system(size: 90, weight: .semibold)).foregroundStyle(.white.opacity(0.5))
             }
-        case .audio: EmptyView()
+        case .audio, .web: EmptyView()
         }
     }
 }
@@ -598,13 +737,13 @@ struct PlacedVideo: NSViewRepresentable {
 
 final class ImageCache {
     static let shared = ImageCache()
-    private var cache: [String: NSImage] = [:]
+    private let shelf = PictureShelf<String>(megabytes: 300)
     private let lock = NSLock()
     func image(_ path: String) -> NSImage? {
         lock.lock(); defer { lock.unlock() }
-        if let i = cache[path] { return i }
+        if let i = shelf[path] { return i }
         guard let i = NSImage(contentsOfFile: path) else { return nil }
-        cache[path] = i
+        shelf.keep(i, as: path)
         return i
     }
 }
@@ -629,12 +768,16 @@ final class PlayerNSView: NSView {
 
 struct PlayerView: NSViewRepresentable {
     var player: AVPlayer
+    var scaling: MediaAdjust.Scaling = .fill
+    private var gravity: AVLayerVideoGravity { switch scaling { case .fill: .resizeAspectFill; case .fit: .resizeAspect; case .stretch: .resize } }
     func makeNSView(context: Context) -> PlayerNSView {
         let v = PlayerNSView()
         v.playerLayer.player = player
+        v.playerLayer.videoGravity = gravity
         return v
     }
     func updateNSView(_ v: PlayerNSView, context: Context) {
+        if v.playerLayer.videoGravity != gravity { v.playerLayer.videoGravity = gravity }
         if v.playerLayer.player !== player { v.playerLayer.player = player }
     }
 }
@@ -711,11 +854,12 @@ struct LoopVideo: NSViewRepresentable {
 struct MediaLayerView: View {
     var media: MediaRef
     var usesLivePlayer = true
+    @Environment(\.mediaCanvas) private var canvasSize
 
     var body: some View {
         switch media.kind {
         case .image:
-            if media.adjust?.changesPicture == true, let img = AdjustedImages.shared.image(media, size: canvasSize, scale: 1.5) {
+            if media.adjust?.changesPicture == true, let img = AdjustedImages.shared.image(media, size: canvasSize, scale: canvasSize == CueScreens.canvasSize ? 1.5 : 1.25) {
                 Image(nsImage: img).resizable().frame(width: canvasSize.width, height: canvasSize.height)
             } else if let img = ImageCache.shared.image(media.path) {
                 Image(nsImage: img).resizable().aspectRatio(contentMode: .fill)
@@ -726,7 +870,7 @@ struct MediaLayerView: View {
             // its own during a transition); theme backgrounds and the logo loop.
             Group {
                 if usesLivePlayer, let slot = MediaDeck.shared.slotIfShowing(media) {
-                    PlayerView(player: slot.player)
+                    PlayerView(player: slot.player, scaling: media.adjust?.scaling ?? .fill)
                 } else {
                     LoopVideo(path: media.path)
                 }
@@ -740,7 +884,7 @@ struct MediaLayerView: View {
             NDILayerView().frame(width: canvasSize.width, height: canvasSize.height)
         case .window:
             WindowLayerView().frame(width: canvasSize.width, height: canvasSize.height)
-        case .audio:
+        case .audio, .web:
             EmptyView()
         }
     }
@@ -750,12 +894,12 @@ struct MediaLayerView: View {
 @MainActor
 final class Thumbnails {
     static let shared = Thumbnails()
-    private var cache: [String: NSImage] = [:]
+    private let shelf = PictureShelf<String>(megabytes: 60)
     func image(for m: MediaRef) -> NSImage? {
-        if let i = cache[m.path] { return i }
+        if m.kind == .image { return ImageCache.shared.image(m.path) }
+        if let i = shelf[m.path] { return i }
         var out: NSImage?
         switch m.kind {
-        case .image: out = ImageCache.shared.image(m.path)
         case .video:
             let gen = AVAssetImageGenerator(asset: AVURLAsset(url: m.url))
             gen.appliesPreferredTrackTransform = true
@@ -765,7 +909,7 @@ final class Thumbnails {
             }
         default: break
         }
-        if let out { cache[m.path] = out }
+        if let out { shelf.keep(out, as: m.path) }
         return out
     }
 }

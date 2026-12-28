@@ -12,7 +12,11 @@ import Observation
 final class Store {
     static let shared = Store()
 
-    var presentations: [Presentation] = []
+    var presentations: [Presentation] = [] {
+        // Keeps the id index current; a library of a thousand songs is searched by id on every redraw.
+        didSet { presentationIndex = Dictionary(presentations.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { first, _ in first }) }
+    }
+    @ObservationIgnored private var presentationIndex: [UUID: Int] = [:]
     var show = ShowConfig()
 
     let root: URL
@@ -61,7 +65,7 @@ final class Store {
             guard lib + "/Media" != mine, FileManager.default.fileExists(atPath: mine + "/" + rest),
                   let whole = Range(m.range, in: text) else { continue }
             let path = (mine + "/" + rest).replacingOccurrences(of: "/", with: "\\/")
-            text.replaceSubrange(whole, with: "\"path\" : \"\(path)\"")
+            text.replaceSubrange(whole, with: L10n.t("\"path\" : \"\(path)\""))
             changed = true
         }
         return changed ? (Data(text.utf8), true) : (data, false)
@@ -83,7 +87,7 @@ final class Store {
             do { _ = try Data(contentsOf: showFile) } catch {
                 unreadable = true
                 showFileLocked = true
-                report("show.json could not be read (\(error.localizedDescription)). Running on defaults; it will not be saved over.")
+                report(L10n.t("show.json could not be read (\(error.localizedDescription)). Running on defaults; it will not be saved over."))
             }
         }
         if unreadable {
@@ -164,8 +168,8 @@ final class Store {
     // MARK: Lookups
 
     func presentation(_ id: UUID?) -> Presentation? {
-        guard let id else { return nil }
-        return presentations.first { $0.id == id }
+        guard let id, let i = presentationIndex[id], presentations.indices.contains(i) else { return nil }
+        return presentations[i]
     }
     func theme(_ id: UUID?) -> Theme? {
         guard let id else { return nil }
@@ -281,7 +285,7 @@ final class Store {
         if let i = presentations.firstIndex(where: { $0.id == p.id }) {
             let old = presentations[i]
             if undoPaused == 0 { Self.stampCues(&p, from: old) }
-            recordUndo(p.id.uuidString, name: "Edited \(p.name)", before: snapshot()) { $0.update(old) }
+            recordUndo(p.id.uuidString, name: L10n.t("Edited \(p.name)"), before: snapshot()) { $0.update(old) }
             presentations[i] = p
             // The live cues hold play order indexes: keep them on the same slide.
             let new = p
@@ -289,7 +293,7 @@ final class Store {
         } else {
             let id = p.id
             if undoPaused == 0 { Self.stampCues(&p, from: nil) }
-            recordUndo(id.uuidString, name: "Added \(p.name)", before: snapshot()) { $0.delete(id) }
+            recordUndo(id.uuidString, name: L10n.t("Added \(p.name)"), before: snapshot()) { $0.delete(id) }
             presentations.append(p)
             presentations.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         }
@@ -317,7 +321,7 @@ final class Store {
     func adoptShow(_ s: ShowConfig) { show = s; lastShow = s; onMain { Live.shared.playlistsChanged() } }
 
     func delete(_ id: UUID) {
-        if let old = presentation(id) { recordUndo("delete " + id.uuidString, name: "Deleted \(old.name)", before: snapshot()) { $0.update(old) } }
+        if let old = presentation(id) { recordUndo("delete " + id.uuidString, name: L10n.t("Deleted \(old.name)"), before: snapshot()) { $0.update(old) } }
         presentations.removeAll { $0.id == id }
         // Moved to the Trash, so a mistake can be undone in Finder.
         let f = presentationsDir.appendingPathComponent(fileNames[id] ?? "\(id.uuidString).json")
@@ -513,7 +517,7 @@ final class Store {
         var out: [String] = []
         for id in t.presentations {
             let afterP = t.after.presentations.first { $0.id == id }, nowP = now.presentations.first { $0.id == id }
-            if afterP != nowP { out.append(nowP?.name ?? afterP?.name ?? "a presentation") }
+            if afterP != nowP { out.append(nowP?.name ?? afterP?.name ?? L10n.t("a presentation")) }
         }
         let a = ChangeEntry.parts(t.after.show), n = ChangeEntry.parts(now.show)
         for k in t.show where a[k] != n[k] { out.append(ChangeEntry.partName(k)) }
@@ -540,8 +544,8 @@ final class Store {
             }
         }
         changes[k].undone = true
-        connectorUndo.append((before, "Take back " + e.name, Date()))
-        logChange(ChangeEntry(who: .you, name: "Took back: " + e.name, before: before))
+        connectorUndo.append((before, L10n.t("Take back ") + e.name, Date()))
+        logChange(ChangeEntry(who: .you, name: L10n.t("Took back: ") + e.name, before: before))
     }
 
     /// Edit > Undo and the connector's undo tool: the newest change, Claude's or the operator's.
@@ -607,7 +611,7 @@ final class Store {
                 fileNames[id] = name
             } catch {
                 failed.insert(id)
-                report("\(p.name) could not be saved: \(error.localizedDescription)")
+                report(L10n.t("\(p.name) could not be saved: \(error.localizedDescription)"))
             }
         }
         dirty = failed
@@ -624,7 +628,7 @@ final class Store {
                 try data.write(to: showFile, options: .atomic)
                 showDirty = false
             } catch {
-                report("show.json could not be saved: \(error.localizedDescription)")
+                report(L10n.t("show.json could not be saved: \(error.localizedDescription)"))
             }
         }
     }
@@ -637,7 +641,7 @@ final class Store {
     private func report(_ s: String) {
         problems.append(s)
         NSLog("CueScreens library: %@", s)
-        DispatchQueue.main.async { MainActor.assumeIsolated { Live.shared.log("Library: \(s)") } }
+        DispatchQueue.main.async { MainActor.assumeIsolated { Live.shared.log(L10n.t("Library: \(s)")) } }
     }
 
     /// Runs `body` now on the main thread; from another thread, on the main thread next.

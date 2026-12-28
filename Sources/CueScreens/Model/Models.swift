@@ -81,6 +81,14 @@ struct TextStyle: Codable, Hashable {
     var capitalization: Capitalization = .asTyped   // beside `uppercase` (All caps)
     var scroll: TextScroll? = nil         // the words run across or up the box, as a ticker
     var list: ListStyle = .none           // a bullet or a number before each paragraph
+    // Ours: laid out by the Mac's own text system, as ProPresenter does, so an imported slide breaks and spaces its lines the same.
+    var exact = false
+    var face: String? = nil               // the exact font face (PTSerif-CaptionItalic); used while it fits font, weight and italic
+    var lineHeight: Double = 1            // a multiple of the font's own
+    var paragraphSpacing: Double = 0
+    var justified = false
+    var smallCaps = false
+    var margin: Double = 0                // kept free at the left and right of the box
 
     init() {}
 
@@ -110,6 +118,13 @@ struct TextStyle: Codable, Hashable {
         capitalization = (try? c.decode(Capitalization.self, forKey: .capitalization)) ?? .asTyped
         scroll = try? c.decode(TextScroll.self, forKey: .scroll)
         list = (try? c.decode(ListStyle.self, forKey: .list)) ?? .none
+        exact = (try? c.decode(Bool.self, forKey: .exact)) ?? false
+        face = try? c.decode(String.self, forKey: .face)
+        lineHeight = (try? c.decode(Double.self, forKey: .lineHeight)) ?? 1
+        paragraphSpacing = (try? c.decode(Double.self, forKey: .paragraphSpacing)) ?? 0
+        justified = (try? c.decode(Bool.self, forKey: .justified)) ?? false
+        smallCaps = (try? c.decode(Bool.self, forKey: .smallCaps)) ?? false
+        margin = (try? c.decode(Double.self, forKey: .margin)) ?? 0
     }
 
     /// The words with this style's capitals.
@@ -131,7 +146,7 @@ struct TextStyle: Codable, Hashable {
 
 // MARK: - Media
 
-enum MediaKind: String, Codable { case image, video, audio, color, camera, ndi, window }   // camera: path is "camera:<device id>"; window: "window:<bundle id>|<app>|<title>"
+enum MediaKind: String, Codable, CaseIterable { case image, video, audio, color, camera, ndi, window, web }   // camera: path is "camera:<device id>"; window: "window:<bundle id>|<app>|<title>"; web: the page's address
 
 struct MediaRef: Codable, Hashable, Identifiable {
     var id = UUID()
@@ -140,7 +155,7 @@ struct MediaRef: Codable, Hashable, Identifiable {
     var loop: Bool = true
     var muted: Bool = false
     var adjust: MediaAdjust? = nil       // fit, color, trim, speed; nil is as it is
-    var name: String { kind == .color ? path : (kind == .camera ? CameraFeed.name(of: self) : (kind == .ndi ? NDIFeed.shortName(NDIFeed.name(of: self)) : (kind == .window ? WindowFeed.name(of: self) : (path as NSString).lastPathComponent))) }
+    var name: String { kind == .color ? path : (kind == .camera ? CameraFeed.name(of: self) : (kind == .ndi ? NDIFeed.shortName(NDIFeed.name(of: self)) : (kind == .window ? WindowFeed.name(of: self) : (kind == .web ? WebAddress.name(of: path) : (path as NSString).lastPathComponent)))) }
     var url: URL { URL(fileURLWithPath: path) }
 
     /// What happens when a video reaches its end (or its out point).
@@ -204,6 +219,16 @@ struct SlideElement: Codable, Hashable, Identifiable {
     var sourceFillsText = false          // `source` fills the letters instead of the box behind them
     var keepsShape = false               // width and height change together
     var build: ElementBuild? = nil       // its build, apart from its font and look; nil in older libraries (`textStyle`)
+    // Ours
+    var path: ShapePath? = nil           // a free outline for the shape, or for the box behind words
+    var sides = 5                        // of a polygon or a star
+    var depth = 0.5                      // how deep a star's points or an arrow's head go, 0 to 1
+    var strokeDash: StrokeDash = .solid
+    var fillFade: TextGradient? = nil    // a gradient over `fill`
+    var cutsOut = false                  // the words are holes in the box
+    var showWhen: ShowWhen? = nil        // shows only while a timer is in this state
+    var backdropBlur: Double = 0         // blurs the picture behind the box, points
+    var arrival: Arrival? = nil          // comes in on its own, with the slide or at a Next
 
     init(id: UUID = UUID(), kind: ElementKind = .text, text: String = "", box: Box = .safe, style: TextStyle? = nil,
          imagePath: String? = nil, fill: RGBA? = nil, cornerRadius: Double = 0, media: MediaRef? = nil) {
@@ -239,6 +264,15 @@ struct SlideElement: Codable, Hashable, Identifiable {
         sourceFillsText = (try? c.decode(Bool.self, forKey: .sourceFillsText)) ?? false
         keepsShape = (try? c.decode(Bool.self, forKey: .keepsShape)) ?? false
         build = try? c.decode(ElementBuild.self, forKey: .build)
+        path = try? c.decode(ShapePath.self, forKey: .path)
+        sides = (try? c.decode(Int.self, forKey: .sides)) ?? 5
+        depth = (try? c.decode(Double.self, forKey: .depth)) ?? 0.5
+        strokeDash = (try? c.decode(StrokeDash.self, forKey: .strokeDash)) ?? .solid
+        fillFade = try? c.decode(TextGradient.self, forKey: .fillFade)
+        cutsOut = (try? c.decode(Bool.self, forKey: .cutsOut)) ?? false
+        showWhen = try? c.decode(ShowWhen.self, forKey: .showWhen)
+        backdropBlur = (try? c.decode(Double.self, forKey: .backdropBlur)) ?? 0
+        arrival = try? c.decode(Arrival.self, forKey: .arrival)
     }
 
     /// The style a text box draws with: its own or the theme's, with its build on top.
@@ -285,7 +319,7 @@ enum FillSource: Codable, Hashable {
     @MainActor var title: String {
         switch self {
         case .media(let m): m.name
-        case .screen(let id): "\(Store.shared.show.screens.first { $0.id == id }?.name ?? "A screen") output"
+        case .screen(let id): L10n.t("\(Store.shared.show.screens.first { $0.id == id }?.name ?? "A screen") output")
         case .currentSlide: "Current slide"
         case .nextSlide: "Next slide"
         }
@@ -295,11 +329,52 @@ enum FillSource: Codable, Hashable {
 /// The shapes a slide can hold.
 enum ShapeKind: String, Codable, CaseIterable {
     case rectangle, ellipse, line, triangle
-    var title: String { switch self { case .rectangle: "Rectangle"; case .ellipse: "Ellipse"; case .line: "Line"; case .triangle: "Triangle" } }
-    var icon: String { switch self { case .rectangle: "rectangle"; case .ellipse: "circle"; case .line: "line.diagonal"; case .triangle: "triangle" } }
+    case rightTriangle, rhombus, polygon, star, arrow, doubleArrow, brush, free   // ours
+    /// What the editor offers; a free outline only comes with an imported slide.
+    static var offered: [ShapeKind] { allCases.filter { $0 != .free } }
+    var title: String {
+        switch self {
+        case .rectangle: "Rectangle"; case .ellipse: "Ellipse"; case .line: "Line"; case .triangle: "Triangle"
+        case .rightTriangle: "Right triangle"; case .rhombus: "Rhombus"; case .polygon: "Polygon"; case .star: "Star"
+        case .arrow: "Arrow"; case .doubleArrow: "Double arrow"; case .brush: "Torn edges"; case .free: "Free shape"
+        }
+    }
+    var icon: String {
+        switch self {
+        case .rectangle: "rectangle"; case .ellipse: "circle"; case .line: "line.diagonal"; case .triangle: "triangle"
+        case .rightTriangle: "righttriangle"; case .rhombus: "diamond"; case .polygon: "pentagon"; case .star: "star"
+        case .arrow: "arrowshape.right"; case .doubleArrow: "arrowshape.left.arrowshape.right"; case .brush: "paintbrush"; case .free: "scribble"
+        }
+    }
+}
+
+/// Ours: a slide's design size, always 1080 high, so letters keep their size against the height of any screen.
+struct DesignSize: Codable, Hashable {
+    var w: Double, h: Double
+    var size: CGSize { CGSize(width: w, height: h) }
+
+    /// For a picture of this many pixels; nil when it is 16:9 (within one percent) or its size makes no sense.
+    static func forPixels(_ w: Double, _ h: Double) -> DesignSize? {
+        guard w >= 16, h >= 16, w.isFinite, h.isFinite else { return nil }
+        let wide = canvasSize.height * w / h
+        guard abs(wide - canvasSize.width) > canvasSize.width * 0.01, wide <= canvasSize.width * 10 else { return nil }
+        return DesignSize(w: wide, h: canvasSize.height)
+    }
+}
+
+extension ScreenConfig {
+    /// The canvas this screen's words are laid on: as wide as the screen when it is wider than 16:9, else 1920 by 1080.
+    var wordsCanvas: CGSize { Self.wordsCanvas(width: Double(width), height: Double(height), stage: role == .stage) }
+
+    static func wordsCanvas(width: Double, height: Double, stage: Bool = false) -> CGSize {
+        guard !stage, let d = DesignSize.forPixels(width, height), d.w > canvasSize.width else { return canvasSize }
+        return d.size
+    }
 }
 
 struct Slide: Codable, Hashable, Identifiable {
+    var designSize: CGSize { design?.size ?? canvasSize }
+
     var id = UUID()
     var label: String = ""
     var elements: [SlideElement] = []
@@ -313,22 +388,26 @@ struct Slide: Codable, Hashable, Identifiable {
     var transition: Transition? = nil    // into this slide, on the slide layer; nil is the presentation's
     var mediaTransition: Transition? = nil   // for the media this slide fires; nil is the presentation's
     var background: RGBA? = nil          // a color behind this slide's objects, over the theme's
+    /// Ours: the size this slide was designed at when it isn't 16:9 (a 5120 by 1536 LED wall is 3600 by 1080 here).
+    /// Every box on it is in these units; nil is the usual 1920 by 1080.
+    var design: DesignSize? = nil
     /// Who last set what it does when it goes live: "ai" (a connector call) or "you" (the operator).
     var cuesBy: String? = nil
 
     /// Text a stage display or remote shows: every text element joined.
     var plainText: String {
-        elements.filter { $0.kind == .text }.map(\.text).joined(separator: "\n")
+        inReadingOrder.filter { $0.kind == .text }.map(\.tidyText).joined(separator: "\n")
     }
 
     /// The slide as one block of words in the theme's own text box, for
     /// lower thirds: custom layouts and sizes would not fit the bar.
     var flattened: Slide {
         var s = self
-        let words = elements.filter { $0.kind == .text && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-            .map(\.text).joined(separator: "\n")
+        let words = inReadingOrder.filter { $0.kind == .text && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            .map(\.tidyText).joined(separator: "\n")
         s.elements = words.isEmpty ? [] : [SlideElement(text: words)]
         s.background = nil               // a lower third never covers the stream
+        s.design = nil                   // the theme's own box is 16:9
         return s
     }
 
@@ -358,6 +437,7 @@ struct Slide: Codable, Hashable, Identifiable {
         transition = try? c.decode(Transition.self, forKey: .transition)
         mediaTransition = try? c.decode(Transition.self, forKey: .mediaTransition)
         background = try? c.decode(RGBA.self, forKey: .background)
+        design = try? c.decode(DesignSize.self, forKey: .design)
         cuesBy = try? c.decode(String.self, forKey: .cuesBy)
     }
 }
@@ -370,7 +450,7 @@ struct SlideGroup: Codable, Hashable, Identifiable {
 
     /// Group colors, keyed by the start of the group name.
     static func defaultColor(for name: String) -> RGBA {
-        let n = name.lowercased()
+        let n = SongParts.english(name).lowercased()
         // Muted, so the slides read first and the colors only sort sections.
         let table: [(String, String)] = [
             ("verse", "#7D93AB"), ("chorus", "#B68E8C"), ("pre", "#BBA67F"),
@@ -403,7 +483,7 @@ enum PresentationKind: String, Codable, CaseIterable {
     var title: String {
         switch self {
         case .song: "Song"
-        case .message: "Message"
+        case .message: "Message##kind"      // ours: a sermon, not the message layer
         case .announcement: "Announcement"
         case .scripture: "Scripture"
         case .other: "Other"
@@ -413,7 +493,7 @@ enum PresentationKind: String, Codable, CaseIterable {
     var plural: String {
         switch self {
         case .song: "Songs"
-        case .message: "Messages"
+        case .message: "Messages##kind"
         case .announcement: "Announcements"
         case .scripture: "Scripture"
         case .other: "Other"
@@ -600,6 +680,7 @@ struct Playlist: Codable, Hashable, Identifiable {
     var date: Date? = nil
     var items: [PlaylistItem] = []
     var directorSetlistID: UUID? = nil   // kept in step with this Churchfront Director setlist (ServiceSync)
+    var background: MediaRef? = nil      // behind every slide that has none of its own (PlaylistBackground)
 }
 
 // MARK: - Layers, screens and looks
@@ -627,6 +708,7 @@ enum OutputTarget: Codable, Hashable {
     case decklink(device: Int, mode: String, keyer: Bool)
     case decklinkFillKey(fill: Int, key: Int, mode: String)  // fill on one output, key on another (Duo 2, Quad 2), when the card's keyer isn't used
     case ndi(name: String, alpha: Bool)  // an NDI source on the network; alpha keeps transparency (lower thirds into vMix or OBS)
+    case syphon(name: String, alpha: Bool)     // ours: a picture other programs on this Mac can take (Syphon)
     case decklinkGroup(tiles: [DeckLinkTile])  // one screen across several outputs, each a region sent 1:1 in its top left
 }
 
@@ -685,8 +767,9 @@ struct Look: Codable, Hashable, Identifiable {
 
 enum StageItemKind: String, Codable, CaseIterable {
     case currentSlide, nextSlide, currentText, nextText, notes, clock, timer
-    case stageMessage, groupName, nextGroup, playlistItem, videoCountdown, playback
+    case stageMessage, groupName, nextGroup, playlistItem, nextPlaylistItem, videoCountdown, playback
     case screen                          // another screen's output, for a multiview
+    case website                         // a web page, its address in `address`
     var title: String {
         switch self {
         case .currentSlide: "Current slide"
@@ -700,9 +783,11 @@ enum StageItemKind: String, Codable, CaseIterable {
         case .groupName: "Group name"
         case .nextGroup: "Next group"
         case .playlistItem: "Playlist item"
+        case .nextPlaylistItem: "Next playlist item"
         case .videoCountdown: "Video countdown"
         case .playback: "Playback (section and time)"
         case .screen: "Screen output"
+        case .website: "Website"
         }
     }
 }
@@ -717,6 +802,7 @@ struct StageItem: Codable, Hashable, Identifiable {
     var showChords: Bool = true          // current and next text show chords when the song has them
     var numbers: Bool = false            // Nashville numbers instead of letters
     var screenID: UUID? = nil            // for `.screen`
+    var address: String? = nil           // for `.website`: the page's address
     var chordColor: RGBA? = nil          // chords in their own colour; nil is the accent
     // The look of a stage item, all optional so older layouts draw as before (nil = the built-in default).
     var font: String? = nil              // family; nil is Figtree
@@ -959,6 +1045,7 @@ enum Action: Codable, Hashable {
     case startTimer(UUID)
     case stopTimer(UUID)
     case resetTimer(UUID)
+    case startTimerFrom(UUID, Double)            // ours: a countdown set to this many seconds, from its start
     case playMedia(MediaRef)
     case canvasMedia(canvas: UUID, media: MediaRef?)   // a canvas's own media; nil clears it (back to the main layer)
     case spanCanvas(canvas: UUID, on: Bool?)    // media across the canvas's screens, or each its own; nil toggles
@@ -983,39 +1070,40 @@ enum Action: Codable, Hashable {
         case .previous: "Previous slide"
         case .nextItem: "Next playlist item"
         case .previousItem: "Previous playlist item"
-        case .triggerSlide(_, let i): "Trigger slide \(i + 1)"
-        case .triggerPlaylistItem(_, let i, let s): "Playlist item \(i + 1), slide \(s + 1)"
-        case .triggerGroup(let n): "Go to \(n)"
+        case .triggerSlide(_, let i): L10n.t("Trigger slide \(i + 1)")
+        case .triggerPlaylistItem(_, let i, let s): L10n.t("Playlist item \(i + 1), slide \(s + 1)")
+        case .triggerGroup(let n): L10n.t("Go to \(n)")
         case .clearAll: "Clear all"
-        case .clear(let l): "Clear \(l.title.lowercased())"
+        case .clear(let l): L10n.t("Clear \(L10n.t(l.title).lowercased())")
         case .clearToLogo: "Clear to logo"
         case .setLook: "Change look"
-        case .setStageLayout(_, let id): "Stage: \(Store.shared.show.stageLayouts.first { $0.id == id }?.name ?? "layout")"
+        case .setStageLayout(_, let id): L10n.t("Stage: \(Store.shared.show.stageLayouts.first { $0.id == id }?.name ?? "layout")")
         case .macro: "Run macro"
         case .toggleProp: "Toggle overlay"
         case .showMessage: "Show message"
         case .hideMessage: "Hide message"
-        case .stageMessage(let s): "Stage message: \(s)"
+        case .stageMessage(let s): L10n.t("Stage message: \(s)")
         case .hideStageMessage: "Hide stage message"
         case .startTimer: "Start timer"
         case .stopTimer: "Stop timer"
         case .resetTimer: "Reset timer"
-        case .playMedia(let m): "Play \(m.name)"
-        case .canvasMedia(let c, let m): m.map { "Play \($0.name) on \(Store.shared.canvas(c)?.name ?? "a canvas")" } ?? "Clear \(Store.shared.canvas(c)?.name ?? "a canvas")"
+        case .startTimerFrom: "Start timer from"
+        case .playMedia(let m): L10n.t("Play \(m.name)")
+        case .canvasMedia(let c, let m): m.map { L10n.t("Play \($0.name) on \(Store.shared.canvas(c)?.name ?? "a canvas")") } ?? L10n.t("Clear \(Store.shared.canvas(c)?.name ?? "a canvas")")
         case .spanCanvas(let c, let on): "\(Store.shared.canvas(c)?.name ?? "Canvas"): " + (on.map { $0 ? "span across screens" : "each screen its own" } ?? "toggle spanning")
         case .playAudioPlaylist: "Play music"
         case .nextTrack: "Next track"
         case .stopAudio: "Stop music"
         case .pauseMedia: "Pause media"
         case .resumeMedia: "Resume media"
-        case .wait(let s): "Wait \(s) s"
+        case .wait(let s): L10n.t("Wait \(s) s")
         case .showMode(let on): on == nil ? "Toggle Show mode" : (on! ? "Show mode" : "Edit mode")
-        case .sendMIDI(_, let k, let ch, let n, let v): "MIDI \(k.rawValue) ch \(ch) \(n) \(v)"
-        case .sendTCP(let h, let p, let t): "TCP \(h):\(p) \(t)"
-        case .sendUDP(let h, let p, let t): "UDP \(h):\(p) \(t)"
-        case .sendOSC(_, _, let a, let args) where args.isEmpty && Lightkey.parse(a) != nil: "Lightkey \(Lightkey.parse(a)!.page): \(Lightkey.parse(a)!.cue)"
-        case .sendOSC(let h, let p, let a, _): "OSC \(h):\(p) \(a)"
-        case .sendRossTalk(let h, _, let c): "RossTalk \(h) \(c)"
+        case .sendMIDI(_, let k, let ch, let n, let v): L10n.t("MIDI \(k.rawValue) ch \(ch) \(n) \(v)")
+        case .sendTCP(let h, let p, let t): L10n.t("TCP \(h):\(p) \(t)")
+        case .sendUDP(let h, let p, let t): L10n.t("UDP \(h):\(p) \(t)")
+        case .sendOSC(_, _, let a, let args) where args.isEmpty && Lightkey.parse(a) != nil: L10n.t("Lightkey \(Lightkey.parse(a)!.page): \(Lightkey.parse(a)!.cue)")
+        case .sendOSC(let h, let p, let a, _): L10n.t("OSC \(h):\(p) \(a)")
+        case .sendRossTalk(let h, _, let c): L10n.t("RossTalk \(h) \(c)")
         case .http(let m, let u, _): "\(m) \(u)"
         }
     }
@@ -1034,13 +1122,13 @@ enum ControlTrigger: Codable, Hashable {
 
     var title: String {
         switch self {
-        case .midiNote(let ch, let n): "MIDI note \(n)" + (ch.map { " ch \($0)" } ?? "")
-        case .midiCC(let ch, let cc, let v): "MIDI CC \(cc)" + (v.map { "=\($0)" } ?? "") + (ch.map { " ch \($0)" } ?? "")
-        case .midiProgram(let ch, let p): "MIDI program \(p)" + (ch.map { " ch \($0)" } ?? "")
-        case .rossGPI(let n): "RossTalk GPI \(n)"
-        case .rossCC(let b, let n): "RossTalk CC \(b):\(n)"
-        case .text(let s): "Text \"\(s)\""
-        case .osc(let a): "OSC \(a)"
+        case .midiNote(let ch, let n): L10n.t("MIDI note \(n)") + (ch.map { L10n.t(" ch \($0)") } ?? "")
+        case .midiCC(let ch, let cc, let v): L10n.t("MIDI CC \(cc)") + (v.map { "=\($0)" } ?? "") + (ch.map { L10n.t(" ch \($0)") } ?? "")
+        case .midiProgram(let ch, let p): L10n.t("MIDI program \(p)") + (ch.map { L10n.t(" ch \($0)") } ?? "")
+        case .rossGPI(let n): L10n.t("RossTalk GPI \(n)")
+        case .rossCC(let b, let n): L10n.t("RossTalk CC \(b):\(n)")
+        case .text(let s): L10n.t("Text \"\(s)\"")
+        case .osc(let a): L10n.t("OSC \(a)")
         }
     }
 }
@@ -1216,10 +1304,12 @@ struct ShowConfig: Codable {
     var actionColors: [String: RGBA] = [:]        // each kind of slide action's chip colour, by ActionCategory raw value; missing ones take the default
     var playlistFolders: [ItemCollection] = []    // folders of playlists (items are playlist ids, in order)
     var softLoops: [String] = []                  // video files that loop with a 2 s soft crossfade (`SoftLoop`)
+    var slideTemplates: [SlideTemplate] = []      // ours: whole-slide looks, as ProPresenter's themes
 
     init() {}
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        slideTemplates = c.decodeLossy([SlideTemplate].self, forKey: .slideTemplates) ?? []
         themes = c.decodeLossy([Theme].self, forKey: .themes) ?? []
         playlists = c.decodeLossy([Playlist].self, forKey: .playlists) ?? []
         screens = c.decodeLossy([ScreenConfig].self, forKey: .screens) ?? []

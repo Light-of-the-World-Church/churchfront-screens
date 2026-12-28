@@ -2,30 +2,31 @@ import SwiftUI
 
 /// Churchfront Signal, the design system for Churchfront software, dark theme. Build with these semantic tokens;
 /// the brand core (Midnight, Grey, Refresh) is never tinted.
+/// Ours: the greys, the accent and the corners come from the church's own look (ChurchBrand), which starts out as exactly these colours.
 enum Signal {
     static func hex(_ s: String) -> Color { (RGBA(hex: s) ?? .black).color }
 
     // Areas are told apart by steps of neutral grey, lighter nearer the controls
     //. No tint, so content
     // colour reads true; colour is kept for meaning: accent, tally, status.
-    static let bg = hex("#121212")              // ground: the slide grid, the darkest area
-    static let surface = hex("#1C1C1C")         // panels: sidebars, inspector, monitors, dock
-    static let surfaceHeader = hex("#262626")   // tab bars and section headers inside panels
-    static let chrome = hex("#232323")          // the toolbar along the top
-    static let surfaceRaised = hex("#2E2E2E")   // menus, inputs, hovered rows
+    static let bg = ChurchBrand.colours.bg.color              // ground: the slide grid, the darkest area
+    static let surface = ChurchBrand.colours.surface.color         // panels: sidebars, inspector, monitors, dock
+    static let surfaceHeader = ChurchBrand.colours.surfaceHeader.color   // tab bars and section headers inside panels
+    static let chrome = ChurchBrand.colours.chrome.color          // the toolbar along the top
+    static let surfaceRaised = ChurchBrand.colours.surfaceRaised.color   // menus, inputs, hovered rows
     static let surfaceSunken = hex("#0A0A0A")   // wells: video, meters
-    static let line = hex("#333333")            // hairlines, decorative
+    static let line = ChurchBrand.colours.line.color            // hairlines, decorative
     static let lineStrong = hex("#6B6B6B")      // control borders, 3:1
     static let ink = hex("#E6E7E8")             // Grey, primary text
     static let inkMuted = hex("#ABABAB")        // secondary text
     static let inkSubtle = hex("#8A8A8A")       // metadata, placeholders
-    static let accent = hex("#CAE7F9")          // Refresh: where you are
-    static let accentStrong = hex("#7CC2EE")
-    static let accentSoft = hex("#2B3A45")      // selected rows, active chips
-    static let action = hex("#CAE7F9")          // the one primary fill per view
-    static let actionHover = hex("#A6D6F4")
+    static let accent = ChurchBrand.colours.accent.color          // Refresh: where you are
+    static let accentStrong = ChurchBrand.colours.accentStrong.color
+    static let accentSoft = ChurchBrand.colours.accentSoft.color      // selected rows, active chips
+    static let action = ChurchBrand.colours.accent.color          // the one primary fill per view
+    static let actionHover = ChurchBrand.colours.actionHover.color
     static let onAction = hex("#121212")
-    static let focus = hex("#7CC2EE")
+    static let focus = ChurchBrand.colours.accentStrong.color
     static let success = hex("#4FD8C4")
     static let successSoft = hex("#0A2B28")
     static let warning = hex("#F2B84B")
@@ -38,10 +39,10 @@ enum Signal {
     static let glow = Color(.sRGB, red: 239 / 255, green: 65 / 255, blue: 54 / 255, opacity: 0.28)
 
     // Radii and heights
-    static let rXS: CGFloat = 2, rSM: CGFloat = 4, rMD: CGFloat = 6, rLG: CGFloat = 10
+    static let rXS: CGFloat = ChurchBrand.colours.rXS, rSM: CGFloat = ChurchBrand.colours.rSM, rMD: CGFloat = ChurchBrand.colours.rMD, rLG: CGFloat = ChurchBrand.colours.rLG
     static let controlSM: CGFloat = 28, controlMD: CGFloat = 36, controlLG: CGFloat = 44
 
-    // Type. Figtree only; system monospace for data.
+    // Type. Figtree only (bundled, see BundledFonts); system monospace for data.
     static func sans(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font { .custom("Figtree", size: size).weight(weight) }
     static let title = sans(28, .bold)          // ALL CAPS, five words at most
     static let heading = sans(20, .bold)
@@ -74,13 +75,40 @@ enum Brand {
     static func mono(_ size: CGFloat, _ weight: Font.Weight = .medium) -> Font { Signal.mono(size, weight) }
 }
 
+extension View {
+    /// Centres text or an SF Symbol on its cap height. SwiftUI centres the line box, which keeps room
+    /// for descenders: in a bar, capitals then sit a point high and symbols a point low.
+    func centeredOnCaps(_ size: CGFloat) -> some View {
+        alignmentGuide(VerticalAlignment.center) { $0[.firstTextBaseline] - size * 0.35 }
+    }
+}
+
+/// Figtree ships in the app (Resources/Fonts, SIL OFL 1.1) and is registered for this process only,
+/// so the UI, themes and graphics don't fall back to the system font on a Mac without it.
+enum BundledFonts {
+    static func register() {
+        var dir = Bundle.main.url(forResource: "Fonts", withExtension: nil)
+        #if DEBUG
+        if dir == nil {
+            // A development build runs from .build, next to the project's Resources (as Bible does).
+            dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+                .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Resources/Fonts")
+        }
+        #endif
+        guard let dir, let files = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) else { return }
+        for url in files where url.pathExtension == "ttf" {
+            CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+        }
+    }
+}
+
 /// Eyebrow: 11px, bold, ALL CAPS, tracked 0.14em. Accent by default.
 struct Caps: View {
     var text: String
     var color: Color = Signal.inkSubtle
     init(_ text: String, color: Color = Signal.inkSubtle) { self.text = text; self.color = color }
     var body: some View {
-        Text(text.uppercased()).font(Signal.eyebrow).tracking(11 * 0.14).foregroundStyle(color)
+        Text(L10n.t(text).uppercased()).font(Signal.eyebrow).tracking(11 * 0.14).foregroundStyle(color).centeredOnCaps(11)
     }
 }
 
@@ -90,7 +118,7 @@ struct LabelText: View {
     var size: CGFloat = 12
     init(_ text: String, size: CGFloat = 12) { self.text = text; self.size = size }
     var body: some View {
-        Text(text.uppercased()).font(Signal.sans(size, .bold)).tracking(size * 0.09).lineLimit(1)
+        Text(L10n.t(text).uppercased()).font(Signal.sans(size, .bold)).tracking(size * 0.09).lineLimit(1).centeredOnCaps(size)
     }
 }
 
@@ -186,7 +214,7 @@ final class UIState {
     /// live stream. Kept between launches; an older "showMode" setting picks Operator or Programmer.
     enum Mode: String, CaseIterable, Identifiable {
         // Named for what you're doing, in this order: Show, Edit, Stream, Setup.
-        case operate = "Show", program = "Edit", broadcast = "Stream", engineer = "Setup"
+        case operate = "Show", program = "Edit", broadcast = "Stream", engineer = "Setup", scenes = "Scenes"      // Scenes: ours
         /// Older mode names, still read from settings and commands.
         static func named(_ s: String) -> Mode? {
             switch s.lowercased() {
@@ -194,28 +222,31 @@ final class UIState {
             case "edit", "programmer", "program": .program
             case "stream", "broadcast": .broadcast
             case "setup", "engineer": .engineer
+            case "scenes", "сценки": .scenes
             default: nil
             }
         }
         /// Control-Command and this number switches to it, whether or not Stream is showing.
-        var number: Int { switch self { case .operate: 1; case .program: 2; case .broadcast: 3; case .engineer: 4 } }
+        var number: Int { switch self { case .operate: 1; case .program: 2; case .broadcast: 3; case .engineer: 4; case .scenes: 5 } }
         var id: String { rawValue }
         /// Stream shows only on a Mac that encodes the stream (Setup, Video in).
-        @MainActor static var visible: [Mode] { allCases.filter { $0 != .broadcast || Broadcast.shared.enabled } }
+        @MainActor static var visible: [Mode] { allCases.filter { ($0 != .broadcast || Broadcast.shared.enabled) && ($0 != .scenes || ScenesDesk.shared.enabled) } }
         var icon: String {
             switch self {
             case .operate: "play.rectangle"
             case .program: "rectangle.on.rectangle"
             case .engineer: "cable.connector"
             case .broadcast: "dot.radiowaves.left.and.right"
+            case .scenes: "theatermasks"
             }
         }
         var help: String {
             switch self {
-            case .operate: "Show: run the service (Control-Command-1)"
-            case .program: "Edit: slides, macros, looks and canvases (Control-Command-2)"
-            case .broadcast: "Stream: the live stream from this Mac (Control-Command-3)"
-            case .engineer: "Setup: video, audio, MIDI and network ins and outs (Control-Command-4)"
+            case .operate: L10n.t("Show: run the service (Control-Command-1)")
+            case .program: L10n.t("Edit: slides, macros, looks and canvases (Control-Command-2)")
+            case .broadcast: L10n.t("Stream: the live stream from this Mac (Control-Command-3)")
+            case .engineer: L10n.t("Setup: video, audio, MIDI and network ins and outs (Control-Command-4)")
+            case .scenes: L10n.t("Scenes: the cue desk for plays (Control-Command-5)")
             }
         }
     }
@@ -434,6 +465,7 @@ struct PrimaryButton: View {
                 LabelText(title, size: height <= Signal.controlSM ? 11 : 12)
                 if let icon { Image(systemName: icon).font(.system(size: 10, weight: .semibold)) }
             }
+            .centeredOnCaps(height <= Signal.controlSM ? 11 : 12)   // on the stack: the frame below centres its box
             .foregroundStyle(Signal.onAction)
             .padding(.leading, height * 0.5)
             .padding(.trailing, height * 0.211 + 16)
@@ -483,23 +515,38 @@ struct Segments<T: Hashable>: View {
     @Binding var selection: T
     var spacing: CGFloat = 20
     var size: CGFloat = 11
+    /// Share the width equally, and shrink a long label (German) rather than run past the edge.
+    var fills = false
+    /// Ours: words of very different lengths (Служба, Библиотека) take the room each needs, not an equal share.
+    private var snug: Bool {
+        let n = items.map { L10n.t($0.1).count }
+        return fills && (n.max() ?? 0) > (n.min() ?? 0) + 3
+    }
     var body: some View {
-        HStack(spacing: spacing) {
+        Group {
+            // All of them in one size, the largest that fits the rail.
+            if snug { ViewThatFits(in: .horizontal) { ForEach([0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5], id: \.self) { row(size - $0) } } } else { row(size) }
+        }
+        .overlay(alignment: .bottom) { Hairline() }
+    }
+    private func row(_ size: CGFloat) -> some View {
+        HStack(spacing: snug ? 0 : spacing) {
             ForEach(items, id: \.0) { item in
                 let on = selection == item.0
+                if snug && item.0 != items.first?.0 { Spacer(minLength: 7) }
                 Button { selection = item.0 } label: {
                     LabelText(item.1, size: size)
-                        .lineLimit(1).fixedSize()
+                        .lineLimit(1).minimumScaleFactor(snug ? 1 : 0.6).fixedSize(horizontal: snug, vertical: false)
+                        .frame(maxWidth: fills && !snug ? .infinity : nil)
                         .foregroundStyle(on ? Signal.accent : Signal.inkSubtle)
                         .frame(height: 36)
                         .overlay(alignment: .bottom) { Rectangle().fill(on ? Signal.accent : .clear).frame(height: 2) }
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.plain).layoutPriority(snug ? 1 : 0)
             }
-            Spacer(minLength: 0)
+            if !fills { Spacer(minLength: 0) }
         }
-        .overlay(alignment: .bottom) { Hairline() }
     }
 }
 
@@ -511,7 +558,7 @@ struct Tally: View {
     var body: some View {
         HStack(spacing: 6) {
             Circle().fill(state == .program ? Signal.onDanger : (state == .preview ? Signal.preview : Signal.inkSubtle)).frame(width: 7, height: 7)
-            Text(label.uppercased()).font(Signal.sans(10, .bold)).tracking(10 * 0.12)
+            Text(L10n.t(label).uppercased()).font(Signal.sans(10, .bold)).tracking(10 * 0.12)
         }
         .foregroundStyle(state == .program ? Signal.onDanger : (state == .preview ? Signal.preview : Signal.inkSubtle))
         .padding(.leading, 7).padding(.trailing, 10).frame(height: 20)
@@ -539,7 +586,7 @@ struct Badge: View {
         }()
         HStack(spacing: 4) {
             if dot { Circle().fill(fg).frame(width: 6, height: 6) }
-            Text(text.uppercased()).font(Signal.sans(10, .bold)).tracking(10 * 0.09)
+            Text(L10n.t(text).uppercased()).font(Signal.sans(10, .bold)).tracking(10 * 0.09)
         }
         .foregroundStyle(fg)
         .padding(.horizontal, 7).frame(height: 20)
@@ -561,7 +608,7 @@ struct SignalSwitch: View {
                     Circle().fill(isOn ? Signal.bg : Signal.inkSubtle).frame(width: 14, height: 14).padding(2)
                 }
                 .frame(width: 36, height: 20)
-                Text(label).font(Signal.bodySm).foregroundStyle(Signal.ink)
+                if !label.isEmpty { Text(L10n.t(label)).font(Signal.bodySm).foregroundStyle(Signal.ink) }
             }
         }
         .buttonStyle(.plain)
@@ -608,41 +655,42 @@ struct CueScreensMark: Shape {
     }
 }
 
-/// The S in two tones: Refresh above, the CueStack mark's middle blue below.
-/// The toolbar mark: CueScreens's, a screen showing a stack of cues on its stand (the Cue family artwork).
-/// Drawn from the app icon's shapes (Tools/make_icons.swift), in the artwork's units, fitted to the frame.
+/// Ours: the app's own mark, a wide wall over two smaller screens, each showing its own thing: words, a picture and a sound.
+/// Drawn on a 100 by 88 board, fitted to the frame; the app icon is the same drawing (ShotsSelfTest writes it).
 struct CueScreensLogo: View {
-    static let light = Signal.hex("#DAEDFA"), mid = Signal.hex("#5CA2D9"), dark = Signal.hex("#2F5F87")
+    static let light = Signal.hex("#DDF0FB"), mid = Signal.hex("#6FB3E3"), dark = Signal.hex("#2C5C84"), warm = Signal.hex("#F2C46D")
     var body: some View {
         Canvas { ctx, size in
-            // The artwork spans x 108...557, y 112...520.
-            let s = min(size.width / 449, size.height / 408)
-            let ox = (size.width - 449 * s) / 2, oy = (size.height - 408 * s) / 2
-            func P(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: ox + (x - 108) * s, y: oy + (y - 112) * s) }
-            func bar(_ x0: CGFloat, _ y0: CGFloat, _ x1: CGFloat, _ y1: CGFloat, _ c: Color) {
-                let h = y1 - y0, r = h / 2
-                var p = Path()
-                p.move(to: P(x0 + r, y0)); p.addLine(to: P(x1, y0)); p.addLine(to: P(x1 - h * 0.2, y1)); p.addLine(to: P(x0 + r, y1))
-                p.addArc(center: P(x0 + r, y0 + r), radius: r * s, startAngle: .degrees(90), endAngle: .degrees(270), clockwise: false)
-                ctx.fill(p, with: .color(c))
+            let s = min(size.width / 100, size.height / 88), ox = (size.width - 100 * s) / 2, oy = (size.height - 88 * s) / 2
+            func box(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ r: CGFloat) -> Path {
+                Path(roundedRect: CGRect(x: ox + x * s, y: oy + y * s, width: w * s, height: h * s), cornerRadius: r * s, style: .continuous)
             }
-            func frame(_ x0: CGFloat, _ y0: CGFloat, _ x1: CGFloat, _ y1: CGFloat, _ r: CGFloat) -> Path {
-                var p = Path()
-                p.move(to: P(x0 + r, y0)); p.addLine(to: P(x1, y0)); p.addLine(to: P(x1 - (y1 - y0) * 0.124, y1)); p.addLine(to: P(x0 + r, y1))
-                p.addArc(center: P(x0 + r, y1 - r), radius: r * s, startAngle: .degrees(90), endAngle: .degrees(180), clockwise: false)
-                p.addLine(to: P(x0, y0 + r))
-                p.addArc(center: P(x0 + r, y0 + r), radius: r * s, startAngle: .degrees(180), endAngle: .degrees(270), clockwise: false)
-                return p
-            }
-            var neck = Path()
-            neck.move(to: P(292, 405)); neck.addLine(to: P(360, 405)); neck.addLine(to: P(352, 458)); neck.addLine(to: P(284, 458))
-            ctx.fill(neck, with: .color(Self.dark))
-            bar(177, 452, 465, 520, Self.dark)
-            ctx.fill(frame(108, 112, 557, 413, 46), with: .color(Self.light))
-            ctx.fill(frame(130, 133, 531, 391, 28), with: .color(Signal.chrome))
-            bar(177, 184, 465, 247, Self.mid)
-            bar(165, 274, 385, 338, Self.dark)
+            ctx.fill(box(0, 0, 100, 44, 8), with: .color(Self.light))
+            ctx.fill(box(16, 12, 68, 7.5, 3.7), with: .color(Self.dark))
+            ctx.fill(box(27, 25, 46, 7.5, 3.7), with: .color(Self.mid))
+            ctx.fill(box(0, 51, 57, 37, 7), with: .color(Self.mid))
+            var play = Path()
+            play.move(to: CGPoint(x: ox + 22 * s, y: oy + 60 * s)); play.addLine(to: CGPoint(x: ox + 38 * s, y: oy + 69.5 * s)); play.addLine(to: CGPoint(x: ox + 22 * s, y: oy + 79 * s)); play.closeSubpath()
+            ctx.fill(play, with: .color(Self.light))
+            ctx.fill(box(64, 51, 36, 37, 7), with: .color(Self.warm))
+            ctx.fill(box(72, 62, 20, 5, 2.5), with: .color(Self.dark)); ctx.fill(box(72, 72, 13, 5, 2.5), with: .color(Self.dark))
         }
+    }
+}
+
+/// The app icon at any size: the mark on the app's dark ground, with the usual margin around it.
+struct AppIconArt: View {
+    var side: CGFloat
+    var body: some View {
+        let tile = side * 0.805
+        ZStack {
+            RoundedRectangle(cornerRadius: tile * 0.225, style: .continuous)
+                .fill(LinearGradient(colors: [Signal.hex("#24384A"), Signal.hex("#0E1620")], startPoint: .top, endPoint: .bottom))
+                .overlay(RoundedRectangle(cornerRadius: tile * 0.225, style: .continuous).strokeBorder(Color.white.opacity(0.14), lineWidth: max(0.5, side / 256)))
+                .frame(width: tile, height: tile).shadow(color: .black.opacity(0.35), radius: side * 0.012, y: side * 0.008)
+            CueScreensLogo().frame(width: tile * 0.66, height: tile * 0.6)
+        }
+        .frame(width: side, height: side)
     }
 }
 
@@ -668,7 +716,7 @@ struct IconTabs<T: Hashable>: View {
                 Button { selection = item.0 } label: {
                     VStack(spacing: 3) {
                         Image(systemName: item.2).font(.system(size: 13))
-                        if labels { Text(item.1).font(Signal.sans(10, .semibold)).lineLimit(1).fixedSize() }
+                        if labels { Text(L10n.t(item.1)).font(Signal.sans(10, .semibold)).lineLimit(1).fixedSize() }
                     }
                     .foregroundStyle(on ? Signal.accent : Signal.inkMuted)
                     .padding(.horizontal, 4)

@@ -20,7 +20,7 @@ extension UIState {
     func allows(_ g: ShowGate) -> Bool {
         if gate(g) == .open { return true }
         NSSound.beep()
-        Live.shared.log("\(g.title) is locked in Show mode")
+        Live.shared.log(L10n.t("\(L10n.t(g.title)) is locked in Show mode"))
         return false
     }
 
@@ -86,7 +86,7 @@ struct ShowGateModifier: ViewModifier {
                         Image(systemName: "lock.fill").font(.system(size: 8)).foregroundStyle(Signal.warning)
                             .padding(3).allowsHitTesting(false)
                     }
-                    .help("Locked in Show mode: \(gate.detail)")
+                    .help(L10n.t("Locked in Show mode: \(gate.detail)"))
             case .open: content
             }
         }
@@ -104,7 +104,7 @@ struct GateBadge: View {
         Button { UIState.shared.cycle(gate) } label: {
             HStack(spacing: 4) {
                 Image(systemName: state.icon).font(.system(size: 9, weight: .semibold))
-                if !compact { Text("\(gate.title): \(state.title)").font(Signal.sans(10, .semibold)).lineLimit(1).fixedSize() }
+                if !compact { Text("\(L10n.t(gate.title)): \(L10n.t(state.title))").font(Signal.sans(10, .semibold)).lineLimit(1).fixedSize() }
             }
             .foregroundStyle(state == .open ? Signal.ink : (state == .locked ? Signal.warning : Signal.danger))
             .padding(.horizontal, compact ? 4 : 6).frame(height: 18)
@@ -112,7 +112,7 @@ struct GateBadge: View {
             .overlay(Capsule().stroke(Signal.lineStrong, lineWidth: 0.5))
         }
         .buttonStyle(.plain)
-        .help("\(gate.title) in Show mode: \(state.title.lowercased()). Click for \(store.show.showProfile.next(gate).title.lowercased()).")
+        .help(L10n.t("\(L10n.t(gate.title)) in Show mode: \(L10n.t(state.title).lowercased()). Click for \(L10n.t(store.show.showProfile.next(gate).title).lowercased())."))
     }
 }
 
@@ -139,15 +139,15 @@ struct CustomizeShowBanner: View {
         if ui.customizingShow {
             HStack(spacing: 10) {
                 Image(systemName: "slider.horizontal.below.square.filled.and.square").foregroundStyle(Signal.warning)
-                Text("Customizing Show mode. Click any part to switch it: open, locked or hidden. Next, Previous and Clear all always work.")
+                Text(L10n.t("Customizing Show mode. Click any part to switch it: open, locked or hidden. Next, Previous and Clear all always work."))
                     .font(Signal.sans(12, .semibold)).foregroundStyle(Signal.warning).lineLimit(2)
                 Spacer(minLength: 8)
-                Button("Reset to standard") { Store.shared.editShow { $0.showProfile = ShowProfile() } }
+                Button(L10n.t("Reset to standard")) { Store.shared.editShow { $0.showProfile = ShowProfile() } }
                     .buttonStyle(.plain).font(Signal.sans(12)).foregroundStyle(Signal.inkMuted)
-                    .help("Show mode as it came: presentation only, the rest hidden")
-                PillButton(title: "Done", prominent: true) { ui.finishCustomizing() }
+                    .help(L10n.t("Show mode as it came: presentation only, the rest hidden"))
+                PillButton(title: L10n.t("Done"), prominent: true) { ui.finishCustomizing() }
                     .keyboardShortcut(.cancelAction)
-                    .help("Finish customizing (Escape)")
+                    .help(L10n.t("Finish customizing (Escape)"))
             }
             .padding(.horizontal, 16).frame(height: 40)
             .background(Signal.warningSoft)

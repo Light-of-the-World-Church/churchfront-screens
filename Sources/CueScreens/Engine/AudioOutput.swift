@@ -75,8 +75,8 @@ final class AudioOutput {
         appliedUID = want
         apply(want)
         if force && was == want { return }
-        let label = want.flatMap { u in devices.first { $0.uid == u }?.name } ?? "the Mac's default output (\(defaultName))"
-        Live.shared.log("Sound: \(label)" + (missing ? " (\(chosenName) isn't connected)" : ""))
+        let label = want.flatMap { u in devices.first { $0.uid == u }?.name } ?? L10n.t("the Mac's default output (\(defaultName))")
+        Live.shared.log(L10n.t("Sound: \(label)") + (missing ? L10n.t(" (\(chosenName) isn't connected)") : ""))
     }
 
     private func apply(_ uid: String?) {

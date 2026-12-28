@@ -33,7 +33,7 @@ final class AudioDeck {
     var master: Float = AudioDeck.stored("mixMain", 1) { didSet { save("mixMain", master); applyVolume(); applyVideo() } }
     var musicMuted = UserDefaults.standard.bool(forKey: "mixMusicMute") { didSet { UserDefaults.standard.set(musicMuted, forKey: "mixMusicMute"); applyVolume() } }
     var videoMuted = UserDefaults.standard.bool(forKey: "mixVideoMute") { didSet { UserDefaults.standard.set(videoMuted, forKey: "mixVideoMute"); applyVideo() } }
-    var mainMuted = UserDefaults.standard.bool(forKey: "mixMainMute") { didSet { UserDefaults.standard.set(mainMuted, forKey: "mixMainMute"); applyVolume(); applyVideo() } }
+    var mainMuted = UserDefaults.standard.bool(forKey: "mixMainMute") { didSet { UserDefaults.standard.set(mainMuted, forKey: "mixMainMute"); applyVolume(); applyVideo(); ScenesDesk.shared.applySound() } }
     /// Each part on its own meter: the music, the videos, and the guide track coming in.
     private(set) var musicLevels: (Float, Float) = (-80, -80)
     private(set) var videoLevels: (Float, Float) = (-80, -80)
@@ -55,7 +55,7 @@ final class AudioDeck {
         let v = (silenced || musicMuted || mainMuted) ? 0 : volume * master
         let core = self.core
         // Never opens the engine early: noted, and set when it next runs.
-        core.queue.async { core.gain = v; if core.ready { core.engine.mainMixerNode.outputVolume = v } }
+        core.queue.async { core.gain = v; if core.ready { core.engine.mainMixerNode.outputVolume = MediaDeck.silent ? 0 : v } }
     }
 
     @ObservationIgnored private var queue: [MediaRef] = []
@@ -135,7 +135,7 @@ final class AudioDeck {
                 self.peak = (max(self.peak.0, p[0]), max(self.peak.1, p[1]))
                 self.meterLock.unlock()
             }
-            engine.mainMixerNode.outputVolume = gain
+            engine.mainMixerNode.outputVolume = MediaDeck.silent ? 0 : gain
             ready = true
             // The output device can reset under the engine (Dante Virtual Soundcard restarted its audio
             // engine a minute after CueScreens opened). macOS stops the engine and says so; without answering it, the
@@ -158,12 +158,12 @@ final class AudioDeck {
             deviceSet = false
             useDevice()
             for n in nodes { engine.disconnectNodeOutput(n); engine.connect(n, to: engine.mainMixerNode, format: nil) }
-            engine.mainMixerNode.outputVolume = gain
+            engine.mainMixerNode.outputVolume = MediaDeck.silent ? 0 : gain
             engine.prepare()
             try? engine.start()
             if let i = active, nodes.indices.contains(i) { nodes[i].play() }
             let name = deviceName(onDevice)
-            DispatchQueue.main.async { MainActor.assumeIsolated { Live.shared.log("Audio: the output (\(name)) reset; reconnected" + (active != nil ? " and carried on" : "")) } }
+            DispatchQueue.main.async { MainActor.assumeIsolated { Live.shared.log(L10n.t("Audio: the output (\(name)) reset; reconnected") + (active != nil ? L10n.t(" and carried on") : "")) } }
         }
 
         func deviceName(_ id: AudioDeviceID?) -> String {
@@ -206,7 +206,7 @@ final class AudioDeck {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 if core.lastAlive < asked {
-                    self.problem = "The audio output isn't answering. Check System Settings, Sound, Output (a remote desktop's audio device can hold it)."
+                    self.problem = L10n.t("The audio output isn't answering. Check System Settings, Sound, Output (a remote desktop's audio device can hold it).")
                     Live.shared.log(self.problem ?? "")
                 } else {
                     self.problem = nil
@@ -310,7 +310,7 @@ final class AudioDeck {
 
     private func start(_ m: MediaRef, fade: Double, loop: Bool) {
         guard let f = try? AVAudioFile(forReading: m.url) else {
-            Live.shared.log("Couldn't play \(m.name).")
+            Live.shared.log(L10n.t("Couldn't play \(m.name)."))
             if playlistID != nil { next() }
             return
         }

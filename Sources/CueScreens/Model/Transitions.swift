@@ -7,6 +7,7 @@ import CoreGraphics
 struct Transition: Codable, Hashable {
     enum Kind: String, Codable, CaseIterable, Identifiable {
         case cut, dissolve, dip, push, cover, wipe, zoom
+        case burn                        // ours: the old picture burns into its own colors as the new one comes through
         var id: String { rawValue }
         var title: String {
             switch self {
@@ -17,6 +18,7 @@ struct Transition: Codable, Hashable {
             case .cover: "Slide over"
             case .wipe: "Wipe"
             case .zoom: "Zoom"
+            case .burn: "Color burn"
             }
         }
         var hasDirection: Bool { self == .push || self == .cover || self == .wipe }
@@ -60,9 +62,9 @@ struct Transition: Codable, Hashable {
 
     /// "Dissolve 0.5 s", "Push left 0.8 s", "Cut".
     var summary: String {
-        if kind == .cut || seconds < 0.01 { return "Cut" }
-        let d = String(format: duration.truncatingRemainder(dividingBy: 1) == 0 ? "%.0f s" : "%.1f s", duration)
-        return kind.hasDirection ? "\(kind.title) \(direction.rawValue) \(d)" : "\(kind.title) \(d)"
+        if kind == .cut || seconds < 0.01 { return L10n.t("Cut") }
+        let d = String(format: duration.truncatingRemainder(dividingBy: 1) == 0 ? L10n.t("%.0f s") : L10n.t("%.1f s"), locale: AppFormat.locale, duration)
+        return kind.hasDirection ? "\(L10n.t(kind.title)) \(L10n.t(direction.rawValue)) \(d)" : "\(L10n.t(kind.title)) \(d)"
     }
 
     /// Eased progress, so moves start and land gently.
@@ -82,6 +84,7 @@ struct Transition: Codable, Hashable {
         var opacity: Double = 1
         var offset: CGVector = .zero        // in units of the canvas size
         var scale: Double = 1
+        var burn: Double = 0                // 0 to 1: deeper colors, harder contrast, darker
         /// The part that shows, in units of the canvas (0...1), or nil for all of it.
         var reveal: CGRect? = nil
         var visible: Bool { opacity > 0.001 && (reveal.map { $0.width > 0.0005 && $0.height > 0.0005 } ?? true) }
@@ -105,6 +108,10 @@ struct Transition: Codable, Hashable {
             case .zoom:
                 l.opacity = p
                 l.scale = 1.12 - 0.12 * p
+            case .burn:
+                // The new picture comes through in the second half, out of the same fire.
+                l.opacity = ease(min(1, max(0, (p - 0.25) / 0.75)))
+                l.burn = 1 - p
             }
         }
         // Going out, under whatever replaces it.
@@ -114,6 +121,9 @@ struct Transition: Codable, Hashable {
             switch next.kind {
             case .cut: l.opacity = 0
             case .dissolve, .zoom: if !keep { l.opacity *= 1 - q }
+            case .burn:
+                l.burn = max(l.burn, ease(min(1, q * 1.5)))
+                if !keep { l.opacity *= 1 - q }
             case .dip: l.opacity *= max(0, 1 - 2 * q)
             case .push:
                 let v = next.direction.vector
@@ -174,6 +184,8 @@ struct MediaAdjust: Codable, Hashable {
     var speed: Double = 1
     var volume: Double = 1
     var end: End? = nil                 // nil follows the media's own loop setting
+    var effects: [MediaEffect] = []     // ours: more picture effects, in this order
+    var asSeen = false                  // ours: brightness and contrast work on the picture as seen (as ProPresenter), not on linear light
 
     init() {}
 
@@ -192,14 +204,20 @@ struct MediaAdjust: Codable, Hashable {
         inPoint = (try? c.decode(Double.self, forKey: .inPoint)) ?? 0
         outPoint = try? c.decode(Double.self, forKey: .outPoint)
         speed = (try? c.decode(Double.self, forKey: .speed)) ?? 1
+        asSeen = (try? c.decode(Bool.self, forKey: .asSeen)) ?? false
         volume = (try? c.decode(Double.self, forKey: .volume)) ?? 1
+        effects = (try? c.decode([MediaEffect].self, forKey: .effects)) ?? []
         end = try? c.decode(End.self, forKey: .end)
     }
 
     /// True when the picture itself is changed (not just timing or sound).
-    var changesPicture: Bool {
-        scaling != .fill || abs(zoom - 1) > 0.001 || abs(offsetX) > 0.5 || abs(offsetY) > 0.5 || flipH || flipV
+    var changesPicture: Bool { scaling != .fill || needsFilter }
+
+    /// Ours: whether every frame must be redrawn. Only fitting or stretching is done where the picture is shown, against that screen's own shape.
+    var needsFilter: Bool {
+        abs(zoom - 1) > 0.001 || abs(offsetX) > 0.5 || abs(offsetY) > 0.5 || flipH || flipV
             || abs(brightness) > 0.001 || abs(contrast - 1) > 0.001 || abs(saturation - 1) > 0.001 || blur > 0.05
+            || effects.contains { abs($0.amount) > 0.001 }
     }
 
     var isPlain: Bool { !changesPicture && inPoint < 0.01 && outPoint == nil && abs(speed - 1) < 0.001 && abs(volume - 1) < 0.001 && end == nil }

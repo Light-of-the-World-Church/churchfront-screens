@@ -61,7 +61,7 @@ struct TestPatternView: View {
             if kind == .name || kind == .grid {
                 VStack(spacing: 10) {
                     Text(screenName).font(.system(size: kind == .name ? 160 : 72, weight: .bold))
-                    Text("\(Int(w)) × \(Int(h)) canvas").font(.system(size: 36, weight: .medium)).opacity(0.7)
+                    Text(L10n.t("\(Int(w)) × \(Int(h)) canvas")).font(.system(size: 36, weight: .medium)).opacity(0.7)
                 }
                 .foregroundStyle(.white)
                 .padding(30)

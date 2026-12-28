@@ -14,7 +14,7 @@ enum ProPresenter6Import {
 
         var p = Presentation(name: url.deletingPathExtension().lastPathComponent)
         p.groups = reader.groups.enumerated().map { i, g in
-            var group = SlideGroup(name: g.name.isEmpty ? "Group \(i + 1)" : g.name,
+            var group = SlideGroup(name: g.name.isEmpty ? L10n.t("Group \(i + 1)") : g.name,
                                    color: g.color ?? SlideGroup.defaultColor(for: g.name), slides: g.slides)
             group.id = reader.ids[g.uuid] ?? group.id
             return group

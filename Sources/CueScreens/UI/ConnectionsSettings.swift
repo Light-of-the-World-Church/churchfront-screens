@@ -13,43 +13,45 @@ struct ConnectionsSettings: View {
 
     var body: some View {
         Form {
+            Section { ScenesSettings() } header: { Text(L10n.t("Scenes")) }
             Section {
-                LabeledContent("Connector") {
-                    Badge(text: Connector.claudeAppReady ? "Added" : "Not added", tone: Connector.claudeAppReady ? .success : .warning, dot: true)
+                LabeledContent(L10n.t("Connector")) {
+                    // Looked at again every few seconds, so it is right a moment after Install is pressed in Claude.
+                    TimelineView(.periodic(from: .now, by: 3)) { _ in ConnectorBadge(standing: Connector.standing, heard: MCPBridge.shared.lastHeard) }
                 }
                 HStack {
-                    PillButton(title: "Add to Claude", height: Signal.controlMD) { addToClaude() }
-                    Button("Show the file") { revealConnector() }.buttonStyle(.link)
+                    PillButton(title: L10n.t("Add to Claude"), height: Signal.controlMD) { addToClaude() }
+                    Button(L10n.t("Show the file")) { revealConnector() }.buttonStyle(.link)
                 }
                 if let n = connectorNote { Text(n).font(.caption).foregroundStyle(.secondary) }
-                Text("Run Churchfront Screens from the Claude app on your own Claude account. Claude opens an install window; choose Install. Then ask Claude things like \"build Sunday's service\" and it works in Churchfront Screens. When Claude wants to delete something, Churchfront Screens asks you first.")
+                Text(L10n.t("Run \(AppIdentity.name) from the Claude app on your own Claude account. Claude opens an install window; choose Install. Then ask Claude things like \"build Sunday's service\" and it works in \(AppIdentity.name). When Claude wants to delete something, \(AppIdentity.name) asks you first."))
                     .font(.caption).foregroundStyle(.secondary)
-            } header: { Text("Claude") }
+            } header: { Text(L10n.t("Claude")) }
 
             Section {
                 OpenAIKeyCard()
-            } header: { Text("Graphics, with an OpenAI API key") }
+            } header: { Text(L10n.t("Graphics, with an OpenAI API key")) }
 
             Section {
                 if claudeKey {
-                    LabeledContent("Claude API key") { Badge(text: "Connected", tone: .success, dot: true) }
-                    Button("Remove key") { Keychain.set(Keychain.anthropic, ""); claudeKey = false }
+                    LabeledContent(L10n.t("Claude API key")) { Badge(text: L10n.t("Connected"), tone: .success, dot: true) }
+                    Button(L10n.t("Remove key")) { Keychain.set(Keychain.anthropic, ""); claudeKey = false }
                 } else {
                     ClaudeKeyCard { claudeKey = true }
                 }
-                Text("Optional. When Churchfront Tracks plays a song Churchfront Screens doesn't have, Churchfront Screens can write its slides from the song's audio. That uses a Claude API key, billed to the church's Anthropic account.")
+                Text(L10n.t("Optional. When Churchfront Tracks plays a song \(AppIdentity.name) doesn't have, \(AppIdentity.name) can write its slides from the song's audio. That uses a Claude API key, billed to the church's Anthropic account."))
                     .font(.caption).foregroundStyle(.secondary)
-            } header: { Text("Slides from audio") }
+            } header: { Text(L10n.t("Slides from audio")) }
 
             Section {
-                DisclosureGroup("Advanced: Claude model", isExpanded: $advanced) {
-                    TextField("Claude model, for slides from audio", text: $model)
+                DisclosureGroup(L10n.t("Advanced: Claude model"), isExpanded: $advanced) {
+                    TextField(L10n.t("Claude model, for slides from audio"), text: $model)
                     HStack {
-                        Button("Save") {
+                        Button(L10n.t("Save")) {
                             AssistantPrefs.claudeModel = model.trimmingCharacters(in: .whitespaces)
                             saved = true
                         }
-                        if saved { Text("Saved").foregroundStyle(.secondary) }
+                        if saved { Text(L10n.t("Saved")).foregroundStyle(.secondary) }
                     }
                 }
             }
@@ -58,17 +60,37 @@ struct ConnectionsSettings: View {
     }
 
     private func addToClaude() {
-        guard let file = Connector.connectorFile else { connectorNote = "The connector file is missing from this copy of the app."; return }
+        guard let file = Connector.connectorFile else { connectorNote = L10n.t("The connector file is missing from this copy of the app."); return }
         guard let claude = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.anthropic.claudefordesktop") else {
-            connectorNote = "The Claude app isn't installed. Get it at claude.com/download, then try again."
+            connectorNote = L10n.t("The Claude app isn't installed. Get it at claude.com/download, then try again.")
             return
         }
         NSWorkspace.shared.open([file], withApplicationAt: claude, configuration: NSWorkspace.OpenConfiguration())
-        connectorNote = "Claude is showing the install window. Choose Install."
+        connectorNote = L10n.t("Claude is showing the install window. Choose Install.")
     }
 
     private func revealConnector() {
         if let f = Connector.connectorFile { NSWorkspace.shared.activateFileViewerSelecting([f]) }
+    }
+}
+
+/// Ours: whether Claude has the connector, whether it is switched on there, and when it last reached this copy of the app.
+struct ConnectorBadge: View {
+    var standing: Connector.Standing
+    var heard: Date?
+    var body: some View {
+        HStack(spacing: 8) {
+            if standing == .added, let heard { Text(L10n.t("Claude used it at \(AppFormat.time(heard))")).font(.caption).foregroundStyle(.secondary) }
+            Badge(text: words, tone: standing == .added ? .success : .warning, dot: true)
+        }
+    }
+    var words: String {
+        switch standing {
+        case .missing: L10n.t("Not added")
+        case .off: L10n.t("Turned off in Claude")
+        case .old: L10n.t("Older one: add it again")
+        case .added: L10n.t("Added")
+        }
     }
 }
 
@@ -81,9 +103,9 @@ struct ClaudeKeyCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Get a key at console.anthropic.com: add credit under Billing, then create a key under API keys.")
+            Text(L10n.t("Get a key at console.anthropic.com: add credit under Billing, then create a key under API keys."))
                 .font(Signal.bodySm).foregroundStyle(Signal.inkMuted).fixedSize(horizontal: false, vertical: true)
-            SecureField("sk-ant-...", text: $key)
+            SecureField(L10n.t("sk-ant-..."), text: $key)
                 .textFieldStyle(.plain).font(Signal.mono(12))
                 .padding(.horizontal, 10).frame(height: Signal.controlMD)
                 .background(RoundedRectangle(cornerRadius: Signal.rSM).fill(Signal.surfaceRaised))
@@ -91,21 +113,21 @@ struct ClaudeKeyCard: View {
                 .onSubmit { save() }
             HStack(spacing: 10) {
                 // Reads the clipboard itself, so pasting works from a remote desktop too.
-                PrimaryButton(title: "Paste key and connect", height: Signal.controlSM) {
+                PrimaryButton(title: L10n.t("Paste key and connect"), height: Signal.controlSM) {
                     let clip = NSPasteboard.general.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                    guard !clip.isEmpty else { result = (false, "The clipboard is empty. Copy the key first."); return }
+                    guard !clip.isEmpty else { result = (false, L10n.t("The clipboard is empty. Copy the key first.")); return }
                     key = clip
                     save()
                 }
                 .disabled(checking)
-                PillButton(title: "Connect", height: Signal.controlSM) { save() }.disabled(checking || key.isEmpty)
+                PillButton(title: L10n.t("Connect"), height: Signal.controlSM) { save() }.disabled(checking || key.isEmpty)
                 if checking { ProgressView().controlSize(.small) }
-                Link("Get a key", destination: URL(string: "https://console.anthropic.com/settings/keys")!).font(Signal.bodySm)
+                Link(L10n.t("Get a key"), destination: URL(string: "https://console.anthropic.com/settings/keys")!).font(Signal.bodySm)
             }
             if let r = result, !r.ok {
-                Text(r.message).font(Signal.bodySm).foregroundStyle(Signal.warning).fixedSize(horizontal: false, vertical: true)
+                Text(L10n.t(r.message)).font(Signal.bodySm).foregroundStyle(Signal.warning).fixedSize(horizontal: false, vertical: true)
             }
-            Text("Kept in this Mac's keychain, never in your library or show files.").font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
+            Text(L10n.t("Kept in this Mac's keychain, never in your library or show files.")).font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
         }
         .padding(14)
         .background(RoundedRectangle(cornerRadius: Signal.rMD).fill(Signal.surface))
@@ -133,37 +155,37 @@ struct OpenAIKeyCard: View {
         VStack(alignment: .leading, spacing: 10) {
             if connected {
                 HStack(spacing: 10) {
-                    Badge(text: "Connected", tone: .success, dot: true)
+                    Badge(text: L10n.t("Connected"), tone: .success, dot: true)
                     Spacer()
-                    Button("Remove key") { Keychain.set(Keychain.openAI, ""); connected = false; result = nil }
+                    Button(L10n.t("Remove key")) { Keychain.set(Keychain.openAI, ""); connected = false; result = nil }
                 }
                 ImageModelPicker()
             } else {
-                Text("Claude builds the service; OpenAI draws the pictures (title art, backgrounds, announcement graphics). Get a key at platform.openai.com: add credit under Billing, then create a key under API keys. It's OpenAI's developer account, separate from ChatGPT.")
+                Text(L10n.t("Claude builds the service; OpenAI draws the pictures (title art, backgrounds, announcement graphics). Get a key at platform.openai.com: add credit under Billing, then create a key under API keys. It's OpenAI's developer account, separate from ChatGPT."))
                     .font(Signal.bodySm).foregroundStyle(Signal.inkMuted).fixedSize(horizontal: false, vertical: true)
-                SecureField("sk-...", text: $key)
+                SecureField(L10n.t("sk-..."), text: $key)
                     .textFieldStyle(.plain).font(Signal.mono(12))
                     .padding(.horizontal, 10).frame(height: Signal.controlMD)
                     .background(RoundedRectangle(cornerRadius: Signal.rSM).fill(Signal.surfaceRaised))
                     .overlay(RoundedRectangle(cornerRadius: Signal.rSM).stroke(Signal.lineStrong))
                     .onSubmit { save() }
                 HStack(spacing: 10) {
-                    PrimaryButton(title: "Paste key and connect", height: Signal.controlSM) {
+                    PrimaryButton(title: L10n.t("Paste key and connect"), height: Signal.controlSM) {
                         let clip = NSPasteboard.general.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                        guard !clip.isEmpty else { result = (false, "The clipboard is empty. Copy the key first."); return }
+                        guard !clip.isEmpty else { result = (false, L10n.t("The clipboard is empty. Copy the key first.")); return }
                         key = clip
                         save()
                     }
                     .disabled(checking)
-                    PillButton(title: "Connect", height: Signal.controlSM) { save() }.disabled(checking || key.isEmpty)
+                    PillButton(title: L10n.t("Connect"), height: Signal.controlSM) { save() }.disabled(checking || key.isEmpty)
                     if checking { ProgressView().controlSize(.small) }
-                    Link("Get a key", destination: URL(string: "https://platform.openai.com/api-keys")!).font(Signal.bodySm)
+                    Link(L10n.t("Get a key"), destination: URL(string: "https://platform.openai.com/api-keys")!).font(Signal.bodySm)
                 }
             }
             if let r = result, !r.ok {
-                Text(r.message).font(Signal.bodySm).foregroundStyle(Signal.warning).fixedSize(horizontal: false, vertical: true)
+                Text(L10n.t(r.message)).font(Signal.bodySm).foregroundStyle(Signal.warning).fixedSize(horizontal: false, vertical: true)
             }
-            Text("Kept in this Mac's keychain, never in your library or show files.").font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
+            Text(L10n.t("Kept in this Mac's keychain, never in your library or show files.")).font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
         }
         .padding(14)
         .background(RoundedRectangle(cornerRadius: Signal.rMD).fill(Signal.surface))
@@ -173,7 +195,7 @@ struct OpenAIKeyCard: View {
     private func save() {
         let k = key.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !k.isEmpty else { return }
-        guard k.hasPrefix("sk-") else { result = (false, "That doesn't look like an OpenAI API key. They start with sk-."); return }
+        guard k.hasPrefix("sk-") else { result = (false, L10n.t("That doesn't look like an OpenAI API key. They start with sk-.")); return }
         checking = true
         Task {
             // The models list is free to ask for and proves the key works.
@@ -185,10 +207,10 @@ struct OpenAIKeyCard: View {
             case 200:
                 Keychain.set(Keychain.openAI, k)
                 key = ""; connected = true; result = (true, "")
-            case 401: result = (false, "OpenAI didn't accept that key. Check it at platform.openai.com, API keys.")
-            case 403: result = (false, "That key isn't allowed here. Check its project's permissions at platform.openai.com.")
-            case 0: result = (false, "Couldn't reach OpenAI. Check the internet connection.")
-            default: result = (false, "OpenAI answered \(status). Try again in a moment.")
+            case 401: result = (false, L10n.t("OpenAI didn't accept that key. Check it at platform.openai.com, API keys."))
+            case 403: result = (false, L10n.t("That key isn't allowed here. Check its project's permissions at platform.openai.com."))
+            case 0: result = (false, L10n.t("Couldn't reach OpenAI. Check the internet connection."))
+            default: result = (false, L10n.t("OpenAI answered \(status). Try again in a moment."))
             }
         }
     }
@@ -206,15 +228,15 @@ struct ImageModelPicker: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                Picker("Image model", selection: $choice) {
+                Picker(L10n.t("Image model"), selection: $choice) {
                     ForEach(options, id: \.self) { Text(Self.describe($0)).tag($0) }
                 }
                 .onChange(of: choice) { _, v in AssistantPrefs.imageModel = v }
                 if loading { ProgressView().controlSize(.small) }
                 Button { Task { await load() } } label: { Image(systemName: "arrow.clockwise") }
-                    .buttonStyle(.borderless).help("Ask OpenAI again which image models this key can use")
+                    .buttonStyle(.borderless).help(L10n.t("Ask OpenAI again which image models this key can use"))
             }
-            Text(note ?? "Each image is billed to this OpenAI account. Sunburst is OpenAI's higher quality model, Flare its faster one.")
+            Text(note ?? L10n.t("Each image is billed to this OpenAI account. Sunburst is OpenAI's higher quality model, Flare its faster one."))
                 .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).fixedSize(horizontal: false, vertical: true)
         }
         .task { await load() }
@@ -224,8 +246,8 @@ struct ImageModelPicker: View {
     private var options: [String] { models.contains(choice) ? models : [choice] + models }
 
     static func describe(_ id: String) -> String {
-        if id.hasSuffix("-sunburst") { return id + "  (higher quality)" }
-        if id.hasSuffix("-flare") { return id + "  (faster)" }
+        if id.hasSuffix("-sunburst") { return id + L10n.t("  (higher quality)") }
+        if id.hasSuffix("-flare") { return id + L10n.t("  (faster)") }
         return id
     }
 
@@ -239,11 +261,11 @@ struct ImageModelPicker: View {
               (resp as? HTTPURLResponse)?.statusCode == 200,
               let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let list = o["data"] as? [[String: Any]] else {
-            note = "Couldn't ask OpenAI for its image models just now. The one shown is what Churchfront Screens uses."
+            note = L10n.t("Couldn't ask OpenAI for its image models just now. The one shown is what \(AppIdentity.name) uses.")
             return
         }
         let ids = list.compactMap { $0["id"] as? String }.filter { $0.hasPrefix("gpt-image") || $0.hasPrefix("dall-e") }
         models = ids.sorted { $0.localizedStandardCompare($1) == .orderedDescending }
-        note = models.isEmpty ? "This key doesn't list any image models. Check the project's model access at platform.openai.com." : nil
+        note = models.isEmpty ? L10n.t("This key doesn't list any image models. Check the project's model access at platform.openai.com.") : nil
     }
 }

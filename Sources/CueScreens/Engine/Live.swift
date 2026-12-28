@@ -95,7 +95,7 @@ final class Live {
             guard let was = lastTimerValues[def.id] else { continue }
             for cue in def.cues {
                 let passed = def.kind == .elapsed ? (was < cue.at && v >= cue.at) : (was > cue.at && v <= cue.at)
-                if passed { log("timer: \(def.name) at \(Live.format(seconds: cue.at))"); run(cue.actions) }
+                if passed { log(L10n.t("timer: \(def.name) at \(Live.format(seconds: cue.at))")); run(cue.actions) }
             }
         }
     }
@@ -124,17 +124,33 @@ final class Live {
 
     /// How many Next presses a slide's On Each Next builds take: the most any of its text boxes needs.
     static func clickSteps(_ s: Slide, theme: Theme) -> Int {
-        s.elements.filter { $0.kind == .text }.map { e -> Int in
+        max(s.arrivalPresses, s.elements.filter { $0.kind == .text }.map { e -> Int in
             let st = e.textStyle(theme.text)
             guard let a = st.animation, a.start == .onClick else { return 0 }
             return a.steps(e.text)
-        }.max() ?? 0
+        }.max() ?? 0)
     }
 
     /// The slide Next would show, for stage displays.
     var nextSlide: PlaySlide? {
         guard let target = step(from: slide, by: 1, crossItems: true) else { return nil }
         return playSlide(target)
+    }
+
+    /// Ours (issue 29): the title of what comes after the live item in its playlist (a song, a video, a place kept free), for
+    /// stage displays. Headers only divide the list, so they are passed over; nil after the last item.
+    var nextItemTitle: String? {
+        guard let cue = slide ?? focusCue(), let pl = cue.playlistID.flatMap({ store.playlist($0) }),
+              let at = itemIndex(of: cue.presentationID, in: pl.id, near: cue.itemIndex) else { return nil }
+        for i in pl.items.dropFirst(at + 1) {
+            switch i.kind {
+            case .header: continue
+            case .presentation(let id): if let p = store.presentation(id) { return i.label ?? p.name }
+            case .media(let m): return m.name
+            case .placeholder(let s): return s
+            }
+        }
+        return nil
     }
 
     func timerValue(_ id: UUID?) -> Double {
@@ -144,7 +160,8 @@ final class Live {
 
     static func format(seconds: Double) -> String {
         let neg = seconds < 0
-        let t = Int(abs(seconds).rounded(.down))
+        // Int() traps past Int.max or on NaN: a typo in a timer's minutes must not take the app down.
+        let t = seconds.isFinite ? Int(min(abs(seconds), 1e12).rounded(.down)) : 0
         let h = t / 3600, m = (t % 3600) / 60, s = t % 60
         let body = h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
         return neg ? "-" + body : body
@@ -201,8 +218,8 @@ final class Live {
             let from = slide?.index ?? -1
             // Exact name first ("Verse 2"), then the next group that starts
             // with it ("verse" finds the next verse).
-            let exact: (PlaySlide) -> Bool = { $0.group.name.caseInsensitiveCompare(name) == .orderedSame }
-            let prefix: (PlaySlide) -> Bool = { $0.group.name.lowercased().hasPrefix(name.lowercased()) }
+            let exact: (PlaySlide) -> Bool = { SongParts.same($0.group.name, name) }
+            let prefix: (PlaySlide) -> Bool = { SongParts.starts($0.group.name, name) }
             let firstOfGroup: (PlaySlide) -> Bool = { $0.slideIndex == 0 }
             let hit = o.first { $0.index > from && exact($0) && firstOfGroup($0) }
                 ?? o.first { exact($0) && firstOfGroup($0) }
@@ -212,21 +229,24 @@ final class Live {
         case .clearAll:
             runGeneration += 1                  // macros and slide actions already running stop
             mediaTransitionNow = clearFade
-            clearSlide(); clearAnnouncement(); stopMedia(); stopAudio()
-            props = []; message = nil; logo = false; canvasMedia = [:]
+            clearSlide(); stopMedia(); stopAudio()
+            if !store.announcementsApart { clearAnnouncement() }
+            props = []; message = nil; logo = false; clearCanvases()
             TestPatterns.shared.clear()
         case .clear(let layer):
             switch layer {
             case .slide: clearSlide()
-            case .announcements: clearAnnouncement()
-            case .media: mediaTransitionNow = clearFade; stopMedia(); canvasMedia = [:]     // the music keeps playing: Stop music is its own
+            case .announcements:
+                clearAnnouncement()
+                if store.announcementsApart { for c in store.announcementCanvases { canvasMedia[c] = nil } }
+            case .media: mediaTransitionNow = clearFade; stopMedia(); clearCanvases()     // the music keeps playing: Stop music is its own
             case .props: props = []
             case .messages: message = nil
             }
         case .clearToLogo:
             runGeneration += 1
             mediaTransitionNow = clearFade
-            clearSlide(); clearAnnouncement(); stopMedia(); props = []; message = nil
+            clearSlide(); if !store.announcementsApart { clearAnnouncement() }; stopMedia(); props = []; message = nil
             logo = store.show.logo != nil
         case .setLook(let id):
             // A look sets the stage layouts again: a slide's stage layout lasts until the next look.
@@ -269,13 +289,19 @@ final class Live {
         case .resetTimer(let id):
             let wasRunning = timers[id]?.running ?? false
             timers[id] = TimerRun(running: wasRunning, startedAt: wasRunning ? Date() : nil, banked: 0, target: wasRunning ? nextServiceTarget(id) : nil)
+        case .startTimerFrom(let id, let seconds):
+            guard let i = Store.shared.show.timers.firstIndex(where: { $0.id == id }) else { break }
+            if Store.shared.show.timers[i].kind != .countdown || Store.shared.show.timers[i].duration != seconds {
+                Store.shared.editShow { $0.timers[i].kind = .countdown; $0.timers[i].duration = seconds }
+            }
+            timers[id] = TimerRun(running: true, startedAt: Date())
         case .playMedia(let m): playMedia(m)
         case .canvasMedia(let c, let m): playOnCanvas(c, m)
         case .spanCanvas(let c, let on):
             Store.shared.editShow { s in
                 if let i = s.canvases.firstIndex(where: { $0.id == c }) { s.canvases[i].spans = on ?? !s.canvases[i].spans }
             }
-            if let cv = Store.shared.canvas(c) { log("\(cv.name): " + (cv.spans ? "media across its screens" : "each screen its own media")) }
+            if let cv = Store.shared.canvas(c) { log("\(cv.name): " + (cv.spans ? L10n.t("media across its screens") : L10n.t("each screen its own media"))) }
         case .pauseMedia: MediaDeck.shared.pause(); AudioDeck.shared.pause()
         case .resumeMedia:
             if media?.kind == .video { MediaDeck.shared.resume() }
@@ -334,6 +360,7 @@ final class Live {
         let ps = o[cue.index]
         mediaTransitionNow = ps.slide.mediaTransition ?? p.mediaTransition ?? store.show.mediaTransition
         logo = false
+        let backdrop = p.kind == .announcement ? Backdrop.keep : backdrop(for: cue, p, o)
         if p.kind == .announcement {
             announceTransitionNow = ps.slide.transition ?? p.slideTransition ?? store.show.slideTransition
             announcement = cue
@@ -344,10 +371,10 @@ final class Live {
             // A slide of another kind takes the screens from the announcements, and the
             // announcement's card on the media layer leaves with it unless the new slide brings its own (test
             // report). An announcement fired after this one keeps the layer as before.
-            if announcement != nil {
+            if announcement != nil, !store.announcementsApart {
                 let card = announcementMedia
                 clearAnnouncement()
-                if ps.slide.media == nil, let card, card.showsSame(as: media) {
+                if ps.slide.media == nil, backdrop == .keep, let card, card.showsSame(as: media) {
                     mediaTransitionNow = ps.slide.transition ?? p.slideTransition ?? store.show.slideTransition
                     stopMedia()
                 }
@@ -366,10 +393,54 @@ final class Live {
             if let pl = cue.playlistID { focusPlaylistID = pl; focusItemIndex = cue.itemIndex }
             scheduleAdvance(ps.slide, announcements: false)
         }
-        if let m = ps.slide.media { playMedia(m, transition: mediaTransitionNow) }
+        if let m = ps.slide.media {
+            // Ours: announcements on screens of their own (the foyer) bring their pictures there, never to the main layer.
+            if p.kind == .announcement, m.kind != .audio, store.announcementsApart { for c in store.announcementCanvases { playOnCanvas(c, m) } }
+            else { playMedia(m, transition: mediaTransitionNow) }
+        }
+        switch backdrop {
+        case .keep: break
+        case .play(let m): playMedia(m, transition: mediaTransitionNow)
+        case .stop: stopMedia()
+        }
         if let a = ps.slide.audio, !a.showsSame(as: AudioDeck.shared.playing) { playMedia(a) }
         if !ps.slide.actions.isEmpty { run(ps.slide.actions) }
         PlaybackSync.shared.slideWentLive(cue)
+    }
+
+    private enum Backdrop: Equatable { case keep, play(MediaRef), stop }
+    /// The playlist the last slide came from and the background it had then.
+    @ObservationIgnored private var backdropSeen: (playlist: UUID, media: MediaRef?)?
+    /// A slide with a picture of its own took the background off: it returns with the item's next slide without one.
+    @ObservationIgnored private var backdropHeld = false
+
+    /// What a slide going live does with its playlist's background (Playlist.backdrop). It comes in with a new item,
+    /// when it was just changed, after a slide of the same presentation that has its own, and after an announcement's
+    /// picture. A slide with a picture placed on it gets nothing behind it where the background would have come in.
+    /// In between, what the operator plays or clears by hand stays. Called before the cue is live.
+    private func backdrop(for cue: Cue, _ p: Presentation, _ order: [PlaySlide]) -> Backdrop {
+        let before = backdropSeen, held = backdropHeld
+        backdropHeld = false
+        guard let pl = cue.playlistID.flatMap({ store.playlist($0) }) else { backdropSeen = nil; return .keep }
+        backdropSeen = (pl.id, pl.background)
+        guard !Playlist.hasOwn(cue.index, of: order) else { return .keep }
+        guard let m = pl.background else {
+            // Just taken off: it leaves the screens with the next slide.
+            if let before, before.playlist == pl.id, let old = before.media, old.showsSame(as: media) { return .stop }
+            return .keep
+        }
+        guard !MediaCheck.isMissing(m) else { return .keep }
+        let newItem = slide.map { $0.presentationID != cue.presentationID || $0.playlistID != cue.playlistID || $0.itemIndex != cue.itemIndex } ?? true
+        let changed = before?.playlist != pl.id || !m.showsSame(as: before?.media)
+        let overOwn = media.map { on in order.contains { $0.slide.media?.showsSame(as: on) == true } } ?? false
+        let afterCard = announcement != nil && announcementMedia?.showsSame(as: media) == true
+        let comesIn = newItem || changed || overOwn || afterCard
+        if order[cue.index].slide.hasPicture {
+            let takesOff = comesIn || m.showsSame(as: media)
+            backdropHeld = takesOff || held
+            return takesOff ? .stop : .keep
+        }
+        return comesIn || (held && media == nil) ? .play(m) : .keep
     }
 
     private func focusCue() -> Cue? {
@@ -463,6 +534,11 @@ final class Live {
         if s.autoAdvance == nil { t.invalidate() }
     }
 
+    /// Every canvas's own media but the announcements' when they have screens of their own.
+    private func clearCanvases() {
+        let keep = store.announcementsApart ? store.announcementCanvases : []
+        canvasMedia = canvasMedia.filter { keep.contains($0.key) }
+    }
     private func clearSlide() { slide = nil; slideAdvance?.invalidate() }
     private func clearAnnouncement() { announcement = nil; announcementMedia = nil; announceAdvance?.invalidate() }
     /// The picture the live announcement put on the media layer, which leaves with it.
@@ -486,6 +562,8 @@ final class Live {
             audio = m
             AudioDeck.shared.play(m)
             return
+        case .web:
+            return          // a website fills a shape's box; it is not a layer of its own
         case .video:
             MediaDeck.shared.start(m, overlap: overlap) { [weak self] ended in
                 guard let self, self.media?.id == ended.id else { return }

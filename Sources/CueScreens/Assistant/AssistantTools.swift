@@ -61,7 +61,8 @@ enum AssistantTools {
             tool("delete_presentation", "Move a presentation to the Trash. The operator is asked to confirm.", ["presentation": str], ["presentation"]),
             tool("create_playlist", "Make a service order (playlist) from headers (with an optional color), placeholders, presentations and media.",
                  ["name": str, "date": ["type": "string", "description": "YYYY-MM-DD"],
-                  "items": ["type": "array", "items": item]], ["name", "items"]),
+                  "items": ["type": "array", "items": item],
+                  "background": ["type": "string", "description": "A media bin name or path that plays behind every slide with no background of its own"]], ["name", "items"]),
             tool("edit_playlist", "Change one item of a playlist without resending the rest, safe during a service (what is on screen stays put). insert puts item at a position; move and remove take an item. Positions and items: a 1 based number as get_show lists items, \"live\" (the item on screen now), or an item's name. Example, a song added to sing next: {\"playlist\": \"Sunday\", \"insert\": {\"presentation\": \"Way Maker\"}, \"after\": \"live\"}.",
                  ["playlist": ["type": "string", "description": "Id or name; default the playlist on screen or open"],
                   "insert": item,
@@ -70,9 +71,10 @@ enum AssistantTools {
                   "after": ["type": "string", "description": "For insert or move: put it after this item (\"live\" for next)"],
                   "before": ["type": "string", "description": "For insert or move: put it before this item"],
                   "label": ["type": "string", "description": "For insert: a title shown in the playlist instead of the presentation's"]]),
-            tool("update_playlist", "Replace a playlist's name or items. Items that stay keep their place on screen; for one change during a service use edit_playlist.",
+            tool("update_playlist", "Replace a playlist's name, items or background. Items that stay keep their place on screen; for one change during a service use edit_playlist.",
                  ["playlist": ["type": "string", "description": "Id or name"], "name": str,
-                  "items": ["type": "array", "items": item]], ["playlist"]),
+                  "items": ["type": "array", "items": item],
+                  "background": ["type": "string", "description": "A media bin name or path that plays behind every slide with no background of its own; empty removes it"]], ["playlist"]),
             tool("set_theme", "Create a theme, or change one with the same name. Colors are #RRGGBB or #RRGGBBAA.",
                  ["name": str, "font": ["type": "string", "description": "Font family installed on this Mac"],
                   "weight": ["type": "integer", "description": "100 to 900"], "size": ["type": "number", "description": "Points on a 1920 by 1080 canvas"],
@@ -92,6 +94,10 @@ enum AssistantTools {
                       "theme": ["type": "string", "description": "Use as this theme's background instead"],
                   ]]],
                  ["prompt", "name"]),
+            tool("apply_template", "Give slides of a presentation a template's whole look (its boxes, fonts, shapes and colors); the words stay. Templates: get_object kind slide_template.",
+                 ["presentation": str, "template": ["type": "string", "description": "Id or name of a slide_template"],
+                  "slides": ["type": "array", "items": int, "description": "1 based, in the order of its groups; omit for every slide with words"]],
+                 ["presentation", "template"]),
             tool("set_slide_media", "Put a media bin file on slides of a presentation (it plays on the media layer when the slide goes live). Empty media removes it.",
                  ["presentation": str, "media": str,
                   "slides": ["type": "array", "items": int, "description": "1 based, play order; omit for every slide"]],
@@ -129,7 +135,8 @@ enum AssistantTools {
                   "play": ["type": "string", "description": "Media to play on the canvas now: a media bin name or a file path (added to the media bin); \"clear\" stops it"]],
                  ["name"]),
             tool("import_library", "Bring songs and sermons in from ProPresenter or lyric files. With no path, imports the ProPresenter workspace that is open on this Mac: its whole library and its playlists. A ProPresenter workspace folder does the same. Presentations and playlists already here by name are skipped. ProPresenter's own files are only read, never changed.",
-                 ["path": ["type": "string", "description": "A .pro, .txt, .cho or .xml file, a folder, or a ProPresenter workspace folder; omit for the open ProPresenter workspace"]]),
+                 ["path": ["type": "string", "description": "A .pro, .txt, .cho or .xml file, a folder, or a ProPresenter workspace folder; omit for the open ProPresenter workspace"],
+                  "keep_look": ["type": "boolean", "description": "Keep every slide's own font, size and place as in ProPresenter, instead of the theme's"]]),
             tool("collect_media", "Copy the images, videos and sounds the library uses (from ProPresenter's folders or anywhere else) into this library's own Media folder, point every slide at the copies, and add them to the media bin. The originals are left where they are.", [:]),
             tool("read_document", "Read the words in a document on this Mac: Pages, Word, RTF, PDF, text, or a Google Docs shortcut or link. Use it for sermon notes and scripts the operator points you to by path.",
                  ["path": ["type": "string", "description": "Full path to the file, or a docs.google.com link"]], ["path"]),
@@ -299,7 +306,9 @@ enum AssistantTools {
                 var pl = Playlist(name: input["name"] as? String ?? "Service")
                 pl.date = (input["date"] as? String).flatMap(Self.day)
                 pl.items = try items(input["items"])
+                let back = try Self.background(input["background"])
                 store.editShow { $0.playlists.append(pl) }
+                if let back { store.setBackground(back, ofPlaylist: pl.id) }
                 UIState.shared.sidebar = .playlists
                 UIState.shared.playlistID = pl.id
                 return Outcome(text: json(["id": pl.id.uuidString, "items": pl.items.count]), summary: "Made playlist \(pl.name)")
@@ -307,14 +316,26 @@ enum AssistantTools {
             case "update_playlist":
                 let pl = try playlist(input["playlist"])
                 let newItems = input["items"] != nil ? Self.keepIDs(try items(input["items"]), from: pl.items) : nil
+                let back = try Self.background(input["background"])
                 store.editShow { s in
                     guard let i = s.playlists.firstIndex(where: { $0.id == pl.id }) else { return }
                     if let n = input["name"] as? String { s.playlists[i].name = n }
                     if let newItems { s.playlists[i].items = newItems }
                 }
+                if input["background"] is String { store.setBackground(back, ofPlaylist: pl.id) }
                 return Outcome(text: "Saved.", summary: "Updated playlist \(pl.name)")
             case "set_theme": return try setTheme(input)
             case "generate_graphic": return try await generate(input)
+            case "apply_template":      // ours
+                var p = try presentation(input["presentation"])
+                let ref = input["template"] as? String ?? ""
+                let hits = Store.shared.show.slideTemplates.filter { $0.id.uuidString.caseInsensitiveCompare(ref) == .orderedSame || $0.name.caseInsensitiveCompare(ref) == .orderedSame }
+                guard let t = hits.first else { throw ToolError(message: "No template called \(ref).") }
+                guard hits.count == 1 else { throw ToolError(message: "\(hits.count) templates are called \(ref). Use the id.") }
+                let all = p.groups.flatMap(\.slides).map(\.id)
+                p.apply(t, only: (input["slides"] as? [Int]).map { Set($0.filter { all.indices.contains($0 - 1) }.map { all[$0 - 1] }) })
+                store.update(p)
+                return Outcome(text: "Saved.", summary: "Gave \(p.name) the look \(t.name)")
             case "set_slide_media":
                 var p = try presentation(input["presentation"])
                 let path = input["media"] as? String ?? ""
@@ -413,10 +434,12 @@ enum AssistantTools {
                 guard FileManager.default.fileExists(atPath: path.path) else { throw ToolError(message: "Nothing at \(path.path).") }
                 // A whole workspace: its libraries, then its playlists.
                 let workspace = ProPresenterPlaylists.isWorkspace(path)
+                ProPresenterImport.keepsLook = input["keep_look"] as? Bool ?? false      // ours
+                defer { ProPresenterImport.keepsLook = false }
                 let r = await Importer.run([workspace ? path.appendingPathComponent("Libraries") : path])
                 let playlists = workspace ? await ProPresenterPlaylists.importPlaylists(workspace: path) : []
                 var out: [String: Any] = ["added": r.added, "skipped_already_in_library": r.skipped, "failed": r.failed]
-                if workspace { out["workspace"] = path.lastPathComponent; out["playlists"] = playlists }
+                if workspace { out["workspace"] = path.lastPathComponent; out["playlists"] = playlists; out["media_playlists"] = ProPresenterMedia.bring(workspace: path); if ProPresenterImport.keepsLook { out["templates"] = ProPresenterThemes.bring(workspace: path) } }
                 return Outcome(text: json(out),
                                summary: "Imported \(r.added.count), skipped \(r.skipped.count)" + (r.failed.isEmpty ? "" : ", \(r.failed.count) failed")
                                    + (playlists.isEmpty ? "" : "; \(playlists.count) playlist\(playlists.count == 1 ? "" : "s")"))
@@ -467,6 +490,14 @@ enum AssistantTools {
         case .message, .announcement: return store.theme(Defaults.messageThemeID) ?? store.defaultTheme
         case .other: return store.defaultTheme
         }
+    }
+
+    /// A playlist's background from its name or path; nil when it is empty or not given.
+    private static func background(_ v: Any?) throws -> MediaRef? {
+        guard let s = v as? String, !s.isEmpty else { return nil }
+        let m = try mediaRef(s)
+        guard m.kind != .audio else { throw ToolError(message: "\(m.name) is a sound; a background is a picture, video, camera or color.") }
+        return m
     }
 
     static func mediaRef(_ path: String) throws -> MediaRef {
@@ -883,6 +914,10 @@ enum AssistantTools {
             let low = o.lowercased()
             if low == "none" { s.output = .none }
             else if low == "window" { s.output = .window }
+            else if low.hasPrefix("syphon") {
+                let name = o.dropFirst(6).replacingOccurrences(of: "alpha", with: "", options: .caseInsensitive).trimmingCharacters(in: .whitespaces)
+                s.output = .syphon(name: name.isEmpty ? s.name : name, alpha: low.contains("alpha"))
+            }
             else if low.hasPrefix("ndi") {
                 let name = o.dropFirst(3).replacingOccurrences(of: "alpha", with: "", options: .caseInsensitive).trimmingCharacters(in: .whitespaces)
                 s.output = .ndi(name: name.isEmpty ? s.name : name, alpha: low.contains("alpha"))
@@ -910,6 +945,7 @@ enum AssistantTools {
         }
         OutputWindows.shared.sync()       // don't wait for the operator window to notice
         var note = "Saved."
+        if case .syphon = saved.output, let err = SyphonOutputs.shared.lastError { note += " " + err }
         if case .ndi = saved.output, let err = NDIOutputs.shared.lastError { note += " " + err }
         return Outcome(text: note, summary: "Set screen \(s.name)")
     }
@@ -1057,9 +1093,10 @@ enum AssistantTools {
             return ["name": t.name, "running": r.running, "seconds": Int(live.timerValue(t.id).rounded())]
         }
         if !timers.isEmpty { d["timers"] = timers }
-        let stages: [String: String] = Dictionary(uniqueKeysWithValues: store.show.screens.filter { $0.role == .stage }.compactMap { sc in
+        // Screen names aren't unique (every new screen is "New screen"), so a repeated name keeps the first.
+        let stages: [String: String] = Dictionary(store.show.screens.filter { $0.role == .stage }.compactMap { sc in
             store.stageLayout(store.stageLayoutID(for: sc)).map { (sc.name, $0.name) }
-        })
+        }, uniquingKeysWith: { a, _ in a })
         if !stages.isEmpty { d["stage_layouts"] = stages }
         return d
     }
@@ -1119,7 +1156,7 @@ enum AssistantTools {
                  "groups": p.groups.map(\.name), "theme": store.theme(for: p).name] as [String: Any]
             },
             "playlists": s.playlists.map { pl in
-                ["id": pl.id.uuidString, "name": pl.name,
+                ["id": pl.id.uuidString, "name": pl.name, "background": pl.background?.name ?? "",
                  "items": pl.items.map { i -> String in
                      switch i.kind {
                      case .header(let h): return "# \(h)" + (i.color.map { " (\($0.hexString))" } ?? "")
@@ -1141,6 +1178,7 @@ enum AssistantTools {
                 case .decklinkFillKey(let f, let k, let m): out = "blackmagic fill \(f) key \(k) \(m)"
                 case .decklinkGroup(let t): out = "blackmagic group " + t.map { "\($0.device):\($0.x),\($0.y),\($0.w),\($0.h) \($0.mode)" }.joined(separator: " ")
                 case .ndi(let n, let a): out = "ndi \(n)" + (a ? " alpha" : "")
+                case .syphon(let n, let a): out = "syphon \(n)" + (a ? " alpha" : "")
                 }
                 var d: [String: Any] = ["name": sc.name, "role": sc.role.rawValue, "output": out, "enabled": sc.enabled]
                 if let c = Store.shared.canvas(sc.canvasID) {

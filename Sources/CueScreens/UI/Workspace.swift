@@ -17,12 +17,14 @@ struct MainView: View {
             Toolbar()
             Hairline()
             // What runs by itself, in reach everywhere but Engineer (which is only the I/O).
-            if ui.mode != .engineer && !ui.customizingShow { ClockStrip() }
+            if ui.mode != .engineer && ui.mode != .scenes && !ui.customizingShow { ClockStrip() }
             CustomizeShowBanner()
             if ui.mode == .engineer {
                 EngineerWorkspace()
             } else if ui.mode == .broadcast {
                 BroadcastWorkspace()
+            } else if ui.mode == .scenes {
+                ScenesWorkspace()
             } else if ui.mode == .program && !ui.sidebar.showsSlides {
                 // Programmer's Looks and Canvases pages, beside the same sidebar.
                 HSplitView {
@@ -92,44 +94,110 @@ struct MainView: View {
 
 // MARK: - Toolbar
 
+/// Ours: the name beside the mark, on two lines ("Светлина" over "Екрани"), so a long name takes no room from the buttons. A church's own
+/// name takes the upper line; the app's stays below it.
+struct AppNameMark: View {
+    var brand = ChurchBrand.shown
+    var body: some View {
+        if !brand.upper.isEmpty {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(brand.upper.uppercased()).font(Signal.sans(8, .semibold)).tracking(8 * 0.14).foregroundStyle(Signal.inkMuted)
+                Text(brand.lower.uppercased()).font(Signal.sans(12.5, .bold)).tracking(12.5 * 0.09)
+            }
+            .lineLimit(1).fixedSize()
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(brand.name)
+        } else {
+            Text(brand.lower.uppercased()).font(Signal.sans(13, .bold)).tracking(13 * 0.09).centeredOnCaps(13)
+        }
+    }
+}
+
+/// Ours: the church's mark, or the app's own. A wide one is let run, up to a point, so it can still be told.
+struct ChurchMark: View {
+    var logo = ChurchBrand.mark
+    var plate = ChurchBrand.markOnPlate
+    var body: some View {
+        if let logo {
+            let wide = min(3, max(1, logo.size.width / logo.size.height))
+            Image(nsImage: logo).resizable().interpolation(.high).scaledToFit()
+                .padding(plate ? 2 : 0).frame(width: 22 * wide, height: 22)
+                .background { if plate { RoundedRectangle(cornerRadius: 3).fill(Signal.ink) } }
+                .accessibilityHidden(true)
+        } else {
+            CueScreensLogo().frame(width: 18, height: 19)
+        }
+    }
+}
+
+/// Ours: a narrow window keeps every button and drops the words beside the icons, so nothing runs off either edge. The fullest bar that
+/// fits is used, whatever the language and however many modes there are.
 struct Toolbar: View {
+    var body: some View {
+        // The last step is the narrowest row with the clears as icons alone.
+        FirstThatFits(steps: 5) { ToolbarRow(level: min($0, 3), labels: $0 < 4) } probe: { ToolbarRow(level: min($0, 3), labels: $0 < 4, probe: true) }
+            .frame(height: 48)
+            .background { ZStack { Signal.chrome; TitleBarArea() } }    // drag to move, double click to zoom
+    }
+}
+
+/// The time in the bar, apart, so its tick redraws only itself.
+private struct ToolbarClock: View {
+    var live = Live.shared
+    var body: some View {
+        Text(StageItemView.clock(AppFormat.timePattern(seconds: true)).string(from: live.now)).font(Brand.mono(13, .semibold)).foregroundStyle(Brand.dim)
+            .lineLimit(1).minimumScaleFactor(0.7)       // with PM it is wider than its place
+    }
+}
+
+private struct ToolbarRow: View {
+    /// 0 every word, 1 the words beside icons go, 2 the clock too, 3 the mark as well.
+    var level: Int
+    /// The words on the clear buttons.
+    var labels = true
+    /// Only its width is wanted: nothing that changes while a service runs is read.
+    var probe = false
     var store = Store.shared
     var live = Live.shared
     var ui = UIState.shared
     @Environment(\.openWindow) private var openWindow
+    private var narrow: Bool { level > 0 }
+    private var tight: Bool { level > 1 }
+    private var mark: Bool { level < 3 }
 
     var body: some View {
         HStack(spacing: 0) {
-            HStack(spacing: 12) {
+            HStack(spacing: narrow ? 8 : 12) {
                 HStack(spacing: 7) {
-                    CueScreensLogo().frame(width: 18, height: 19)
-                    Text("SCREENS").font(Signal.sans(13, .bold)).tracking(13 * 0.09)   // the logo says Churchfront
+                    if mark { ChurchMark() }
+                    if !narrow { AppNameMark() }
                 }
                 .padding(.leading, 76)          // clear of the window buttons
-                Hairline(vertical: true).frame(height: 16)
-                ModeSwitch()                    // always here, so it never moves
+                if mark { Hairline(vertical: true).frame(height: 16) }
+                ModeSwitch(tight: tight)        // always here, so it never moves
                 if ui.mode == .operate { CustomizeShowButton() }
                 lookMenu.showGate(.lookMenu, compact: true)
             }
             .fixedSize()
-            Spacer(minLength: 16)
+            Spacer(minLength: narrow ? 6 : 16)
             transport
-            Spacer(minLength: 16)
-            HStack(spacing: 12) {
+            Spacer(minLength: narrow ? 6 : 16)
+            HStack(spacing: narrow ? 6 : 12) {
                 paneButtons
                 Hairline(vertical: true).frame(height: 16)
                 monitorsButton.showGate(.monitors, compact: true)
                 screensButton.showGate(.screensButton, compact: true)
+                sound
                 outputs.showGate(.outputsSwitch, compact: true)
-                Text(StageItemView.clock("h:mm:ss").string(from: live.now)).font(Brand.mono(13, .semibold))
-                    .foregroundStyle(Brand.dim).frame(width: 74, alignment: .trailing)
+                if !tight {
+                    Group { if probe { Color.clear } else { ToolbarClock() } }.frame(width: 74, alignment: .trailing)
+                }
                 SettingsLink { Image(systemName: "slider.horizontal.3").foregroundStyle(Brand.dim) }
-                    .buttonStyle(.plain).help("Settings").padding(.trailing, 14)
+                    .buttonStyle(.plain).help(L10n.t("Settings")).padding(.trailing, 14)
             }
             .fixedSize()
         }
         .frame(height: 48)
-        .background { ZStack { Signal.chrome; TitleBarArea() } }    // drag to move, double click to zoom
     }
 
     private var lookMenu: some View {
@@ -138,38 +206,40 @@ struct Toolbar: View {
                 Button(l.name) { live.perform(.setLook(l.id)) }
             }
             Divider()
-            Button("Edit looks, themes and stage…") { DesignWindow.open(.look(nil)) }
+            Button(L10n.t("Edit looks, themes and stage…")) { DesignWindow.open(.look(nil)) }
         } label: {
             HStack(spacing: 5) {
-                Caps("Look")
-                Text(store.currentLook.name).font(Signal.sans(13, .semibold))
+                if !tight { Caps(L10n.t("Look")) }
+                Text(store.currentLook.name).font(Signal.sans(13, .semibold)).centeredOnCaps(13)
                 Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(Brand.dim)
             }
         }
         .menuStyle(.button).buttonStyle(.plain).fixedSize()
-        .help("Choose the look: what every screen shows right now")
+        // On the Menu too: it centres its label by the box. Its baseline is the first piece, Look (11 pt).
+        .centeredOnCaps(11)
+        .help(L10n.t("Choose the look: what every screen shows right now"))
     }
 
     /// Show or hide the service rail and the media and audio browser from the top bar.
     private var paneButtons: some View {
         HStack(spacing: 2) {
-            paneButton("list.bullet.rectangle", on: ui.serviceVisible, help: ui.serviceOff ? "Show the service (Command Option 1)" : "Hide the service (Command Option 1)") { ui.serviceOff.toggle() }
+            paneButton("list.bullet.rectangle", on: ui.serviceVisible, help: ui.serviceOff ? L10n.t("Show the service (Command Option 1)") : L10n.t("Hide the service (Command Option 1)")) { ui.serviceOff.toggle() }
             if ui.mode == .program {
-                paneButton("square.grid.2x2", on: ui.browserVisible && ui.bottom == .macros, help: "Macros: drag one onto a slide") { ui.toggleBrowser(.macros) }
-                paneButton("clock", on: ui.browserVisible && ui.bottom == .clock, help: "By the clock: everything that runs by itself") { ui.toggleBrowser(.clock) }
+                paneButton("square.grid.2x2", on: ui.browserVisible && ui.bottom == .macros, help: L10n.t("Macros: drag one onto a slide")) { ui.toggleBrowser(.macros) }
+                paneButton("clock", on: ui.browserVisible && ui.bottom == .clock, help: L10n.t("By the clock: everything that runs by itself")) { ui.toggleBrowser(.clock) }
             }
             if ui.shows(.bottomDock) {
-                paneButton("photo.on.rectangle", on: ui.browserVisible && ui.bottom == .media, help: "Media browser (Command Option 2)") { ui.toggleBrowser(.media) }
-                paneButton("music.note.list", on: ui.browserVisible && ui.bottom == .audio, help: "Audio browser (Command Option 3)") { ui.toggleBrowser(.audio) }
+                paneButton("photo.on.rectangle", on: ui.browserVisible && ui.bottom == .media, help: L10n.t("Media browser (Command Option 2)")) { ui.toggleBrowser(.media) }
+                paneButton("music.note.list", on: ui.browserVisible && ui.bottom == .audio, help: L10n.t("Audio browser (Command Option 3)")) { ui.toggleBrowser(.audio) }
             }
         }
     }
 
     private func paneButton(_ icon: String, on: Bool, help: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: icon).font(.system(size: 12))
+            Image(systemName: icon).font(.system(size: 12)).centeredOnCaps(12)
                 .foregroundStyle(on ? Signal.accent : Signal.inkSubtle)
-                .frame(width: 28, height: 24)
+                .frame(width: tight ? 24 : 28, height: 24)
                 .background(RoundedRectangle(cornerRadius: Signal.rSM).fill(on ? Signal.accentSoft : .clear))
                 .contentShape(Rectangle())
         }
@@ -180,30 +250,30 @@ struct Toolbar: View {
     private var monitorsButton: some View {
         Button { ui.monitorsOff.toggle() } label: {
             Image(systemName: ui.monitorsOff ? "rectangle.split.2x1.slash" : "rectangle.split.2x1")
-                .font(.system(size: 12))
+                .font(.system(size: 12)).centeredOnCaps(12)
                 .foregroundStyle(ui.monitorsOff ? Signal.inkSubtle : Signal.inkMuted)
                 .frame(width: 24, height: 24).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(ui.monitorsOff ? "Show the Program and Next monitors (Command Option P)" : "Hide the Program and Next monitors (Command Option P)")
-        .accessibilityLabel(ui.monitorsOff ? "Show monitors" : "Hide monitors")
+        .help(ui.monitorsOff ? L10n.t("Show the Program and Next monitors (Command Option P)") : L10n.t("Hide the Program and Next monitors (Command Option P)"))
+        .accessibilityLabel(ui.monitorsOff ? L10n.t("Show monitors") : L10n.t("Hide monitors"))
     }
 
     private var screensButton: some View {
         Button { openWindow(id: "screens") } label: {
             HStack(spacing: 6) {
-                Image(systemName: "display.2").font(.system(size: 12))
+                Image(systemName: "display.2").font(.system(size: 12)).centeredOnCaps(12)
                 // The word goes when four modes need the room; the icon and its help stay.
-                if UIState.Mode.visible.count < 4 { LabelText("Screens", size: 11) }
+                if !narrow && UIState.Mode.visible.count < 4 { LabelText(L10n.t("Screens"), size: 11) }
                 if !hasPresentationScreen || DisplayCheck.needsLook { Circle().fill(Signal.warning).frame(width: 6, height: 6) }
             }
             .foregroundStyle(Signal.inkMuted)
         }
         .buttonStyle(.plain)
-        .help(!hasPresentationScreen ? "Choose your presentation screen"
-              : !DisplayCheck.missing.isEmpty ? "Not connected: \(DisplayCheck.missing.map(\.name).joined(separator: ", ")). Click for Screen setup."
-              : !DisplayCheck.swappable.isEmpty ? "Two identical displays: check they haven't swapped. Click for Screen setup."
-              : "Screen setup")
+        .help(!hasPresentationScreen ? L10n.t("Choose your presentation screen")
+              : !DisplayCheck.missing.isEmpty ? L10n.t("Not connected: \(DisplayCheck.missing.map(\.name).joined(separator: ", ")). Click for Screen setup.")
+              : !DisplayCheck.swappable.isEmpty ? L10n.t("Two identical displays: check they haven't swapped. Click for Screen setup.")
+              : L10n.t("Screen setup"))
     }
 
     private var hasPresentationScreen: Bool {
@@ -212,31 +282,45 @@ struct Toolbar: View {
 
     private var transport: some View {
         HStack(spacing: 4) {
-            transportButton("backward.end.fill", "Previous slide") { live.perform(.previous) }
-            PrimaryButton(title: "Next", icon: "play.fill", height: Signal.controlSM) { live.perform(.next) }
+            transportButton("backward.end.fill", L10n.t("Previous slide")) { live.perform(.previous) }
+            PrimaryButton(title: L10n.t("Next##bar"), icon: "play.fill", height: Signal.controlSM) { live.perform(.next) }
+                .fixedSize()
                 // Says that announcement loops are stepped over, which surprised a tester.
-                .help("Next slide (space). From the end of an item, the next song, message or reading: announcement loops are skipped, so fire them by clicking.")
-                .accessibilityLabel("Next slide")
-            transportButton("forward.end.fill", "Next playlist item") { live.perform(.nextItem) }
-            Hairline(vertical: true).frame(height: 16).padding(.horizontal, 8)
-            ClearBar()
+                .help(L10n.t("Next slide (space). From the end of an item, the next song, message or reading: announcement loops are skipped, so fire them by clicking."))
+                .accessibilityLabel(L10n.t("Next slide"))
+            transportButton("forward.end.fill", L10n.t("Next playlist item")) { live.perform(.nextItem) }
+            Hairline(vertical: true).frame(height: 16).padding(.horizontal, tight ? 2 : 8)
+            ClearBar(labels: labels, probe: probe)
         }
     }
 
     private func transportButton(_ icon: String, _ help: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: icon).font(.system(size: 10)).foregroundStyle(Signal.inkMuted)
+            Image(systemName: icon).font(.system(size: 10)).centeredOnCaps(10).foregroundStyle(Signal.inkMuted)
                 .frame(width: 28, height: 28).contentShape(Rectangle())
         }
         .buttonStyle(.plain).help(help)
     }
 
+    /// Ours: every sound of the app at once (music, videos, the cue desk), so it can be tried without the room hearing it.
+    private var sound: some View {
+        let off = AudioDeck.shared.mainMuted
+        return Button { AudioDeck.shared.mainMuted.toggle() } label: {
+            Image(systemName: off ? "speaker.slash.fill" : "speaker.wave.2").font(.system(size: 13)).centeredOnCaps(13)
+                .foregroundStyle(off ? Signal.warning : Signal.inkMuted).frame(width: tight ? 24 : 28, height: 28).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(off ? L10n.t("The sound is off: music, videos and the cue desk. Click to turn it on.") : L10n.t("The sound is on: music, videos and the cue desk. Click to turn it off."))
+        .accessibilityLabel(L10n.t("Sound")).accessibilityValue(off ? L10n.t("Off") : L10n.t("On"))
+    }
+
     private var outputs: some View {
-        SignalSwitch(label: "Outputs", isOn: Binding(get: { live.showScreens }, set: { v in
+        SignalSwitch(label: tight ? "" : L10n.t("Outputs"), isOn: Binding(get: { live.showScreens }, set: { v in
             live.showScreens = v
             OutputWindows.shared.sync()
         }))
-        .help("Show or hide every output (Command 1)")
+        .help(L10n.t("Show or hide every output (Command 1)"))
+        .accessibilityLabel(L10n.t("Outputs"))
     }
 }
 
@@ -261,14 +345,14 @@ struct Monitors: View {
     private var pair: some View {
         HStack(spacing: 14) {
             // Program on the left, Next on the right: volunteers read left to right, now then next.
-            monitor(title: "Program", detail: programDetail, isProgram: true) {
+            monitor(title: L10n.t("Program"), detail: programDetail, isProgram: true) {
                 if let main = store.show.screens.first(where: { $0.role == .audience && $0.enabled }) {
                     ScreenComposite(screenID: main.id)
                 } else {
                     Brand.well
                 }
             }
-            monitor(title: "Next", detail: nextDetail, isProgram: false) {
+            monitor(title: L10n.t("Next"), detail: nextDetail, isProgram: false) {
                 if let ps = live.slide == nil ? firstFocused : live.nextSlide, let p = presentationForNext {
                     CanvasFit(transparent: true) { SlideCanvas(slide: ps.slide, theme: store.theme(for: p)) }
                 } else {
@@ -290,7 +374,7 @@ struct Monitors: View {
         return live.presentation(for: live.slide)
     }
     private var nextDetail: String {
-        guard let ps = live.slide == nil ? firstFocused : live.nextSlide else { return "Nothing next" }
+        guard let ps = live.slide == nil ? firstFocused : live.nextSlide else { return L10n.t("Nothing next") }
         return "\(ps.group.name) · \(ps.index + 1)"
     }
     private var programDetail: String {
@@ -299,7 +383,7 @@ struct Monitors: View {
             if let a = live.presentation(for: live.announcement), let c = live.announcement {
                 return "\(a.name) · \(c.index + 1)/\(a.ordered().count)"
             }
-            return live.media != nil ? "Media" : "Clear"
+            return live.media != nil ? L10n.t("Media") : L10n.t("Clear")
         }
         return "\(p.name) · \(s.group.name) · \(s.index + 1)/\(p.ordered().count)"
     }
@@ -308,7 +392,7 @@ struct Monitors: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 Tally(state: isProgram ? (onAir ? .program : .off) : .preview, label: title)
-                Text(detail).font(Signal.bodySm).foregroundStyle(Signal.inkMuted).lineLimit(1)
+                Text(L10n.t(detail)).font(Signal.bodySm).foregroundStyle(Signal.inkMuted).lineLimit(1)
                 Spacer()
             }
             content()
@@ -354,7 +438,7 @@ struct ResizeHandle: View {
             }
             .onEnded { _ in start = nil })
         .onTapGesture(count: 2) { value = reset }
-        .help("Drag to resize. Double-click to reset.")
+        .help(L10n.t("Drag to resize. Double-click to reset."))
     }
 }
 
@@ -388,9 +472,9 @@ struct ServiceStrip: View {
     var body: some View {
         let pl = store.playlist(ui.playlistID) ?? store.currentPlaylist
         HStack(spacing: 0) {
-            Text(pl?.name ?? "No service").font(Signal.sans(11, .semibold)).foregroundStyle(Signal.inkMuted)
+            Text(pl?.name ?? L10n.t("No service")).font(Signal.sans(11, .semibold)).foregroundStyle(Signal.inkMuted)
                 .lineLimit(1).frame(maxWidth: 150, alignment: .leading).padding(.leading, 12)
-                .help("The service shown here. Choose another under Service on the left.")
+                .help(L10n.t("The service shown here. Choose another under Service on the left."))
             Rectangle().fill(Signal.line).frame(width: 1, height: 18).padding(.horizontal, 10)
             if let pl {
                 ScrollViewReader { proxy in
@@ -407,7 +491,7 @@ struct ServiceStrip: View {
                     }
                 }
             } else {
-                Text("No service yet. Make one under Service on the left.").font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
+                Text(L10n.t("No service yet. Make one under Service on the left.")).font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
                 Spacer()
             }
         }
@@ -440,7 +524,7 @@ struct ServiceStrip: View {
             Text(name).font(Signal.sans(12).italic()).foregroundStyle(Signal.inkSubtle).lineLimit(1)
                 .padding(.horizontal, 10).frame(height: 26)
                 .overlay(RoundedRectangle(cornerRadius: Signal.rSM).strokeBorder(Signal.lineStrong, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
-                .help("A placeholder. Fill it under Service by dropping a presentation on it.")
+                .help(L10n.t("A placeholder. Fill it under Service by dropping a presentation on it."))
         case .media(let m):
             HStack(spacing: 6) {
                 Image(systemName: m.kind == .audio ? "waveform" : "film").font(.system(size: 10)).foregroundStyle(Signal.inkSubtle)
@@ -451,7 +535,7 @@ struct ServiceStrip: View {
             .background(RoundedRectangle(cornerRadius: Signal.rSM).fill(Signal.surfaceRaised))
             .contentShape(Rectangle())
             .onTapGesture { live.perform(.playMedia(m)) }
-            .help("Click to play")
+            .help(L10n.t("Click to play"))
         }
     }
 
@@ -487,7 +571,7 @@ struct ServiceStrip: View {
             live.perform(.triggerPlaylistItem(playlist: pl.id, item: i, slide: 0))
         }
         .onTapGesture { open(pl, i, p) }
-        .help(isLive ? "Live: slide \(n + 1) of \(count)" : isNext ? "Up next. Double-click to start it." : "Click to open. Double-click to start it.")
+        .help(isLive ? L10n.t("Live: slide \(n + 1) of \(count)") : isNext ? L10n.t("Up next. Double-click to start it.") : L10n.t("Click to open. Double-click to start it."))
     }
 
     private func open(_ pl: Playlist, _ i: Int, _ p: Presentation) {
@@ -519,7 +603,7 @@ struct ServiceTimeline: View {
                 }
             }
         } else {
-            Text("No playlist yet. Ask for this Sunday's service, or make one under Service.")
+            Text(L10n.t("No playlist yet. Ask for this Sunday's service, or make one under Service."))
                 .font(Brand.font(12)).foregroundStyle(Brand.dim).frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
@@ -544,7 +628,7 @@ struct ServiceTimeline: View {
                     .strokeBorder(Signal.lineStrong, style: StrokeStyle(lineWidth: 1, dash: [4, 3])).frame(height: 22)
             }
             .frame(width: 110)
-            .help("A placeholder. Fill it under Service by dropping a presentation on it.")
+            .help(L10n.t("A placeholder. Fill it under Service by dropping a presentation on it."))
         case .media(let m):
             VStack(alignment: .leading, spacing: 4) {
                 Text(m.name).font(Brand.font(11, .semibold)).lineLimit(1)
@@ -553,7 +637,7 @@ struct ServiceTimeline: View {
             }
             .frame(width: 110)
             .onTapGesture { live.perform(.playMedia(m)) }
-            .help("Click to play")
+            .help(L10n.t("Click to play"))
         }
     }
 
@@ -600,7 +684,7 @@ struct ServiceTimeline: View {
         .onTapGesture {
             ui.presentationID = p.id; ui.playlistID = pl.id; ui.itemIndex = i; ui.editing = false; ui.playlistScroll = pl.items[i].id
         }
-        .help("Click to open it. Click a colored slide to put that slide live.")
+        .help(L10n.t("Click to open it. Click a colored slide to put that slide live."))
     }
 }
 
@@ -608,6 +692,9 @@ struct ServiceTimeline: View {
 /// while its layer has something on it. Labels give way to icons when the
 /// window is narrow; the help text names each one either way.
 struct ClearBar: View {
+    var labels = true
+    /// Only its width is wanted: what is live isn't read (it changes the colours alone).
+    var probe = false
     var live = Live.shared
     @State private var noLogo = false
 
@@ -617,27 +704,29 @@ struct ClearBar: View {
     }
 
     private var items: [Item] {
-        [
-            Item(title: "Slide", icon: "text.alignleft", key: "F2", action: .clear(.slide), on: live.currentSlide != nil),
-            Item(title: "Media", icon: "film", key: "F3", action: .clear(.media), on: live.media != nil),
-            Item(title: "Audio", icon: "speaker.wave.2", key: nil, action: .stopAudio, on: live.audio != nil),
-            Item(title: "Overlays", icon: "square.on.square", key: "F4", action: .clear(.props), on: !live.props.isEmpty),
-            Item(title: "Messages", icon: "text.bubble", key: "F5", action: .clear(.messages), on: live.message != nil),
-            Item(title: "Announcements", icon: "megaphone", key: nil, action: .clear(.announcements), on: live.announcement != nil),
-            Item(title: "To logo", icon: "seal", key: "F6", action: .clearToLogo, on: live.logo),
+        func lit(_ on: @autoclosure () -> Bool) -> Bool { !probe && on() }
+        return [
+            Item(title: L10n.t("Slide"), icon: "text.alignleft", key: "F2", action: .clear(.slide), on: lit(live.currentSlide != nil)),
+            Item(title: L10n.t("Media"), icon: "film", key: "F3", action: .clear(.media), on: lit(live.media != nil)),
+            Item(title: L10n.t("Audio"), icon: "speaker.wave.2", key: nil, action: .stopAudio, on: lit(live.audio != nil)),
+            Item(title: L10n.t("Overlays"), icon: "square.on.square", key: "F4", action: .clear(.props), on: lit(!live.props.isEmpty)),
+            Item(title: L10n.t("Messages"), icon: "text.bubble", key: "F5", action: .clear(.messages), on: lit(live.message != nil)),
+            Item(title: L10n.t("Announcements"), icon: "megaphone", key: nil, action: .clear(.announcements), on: lit(live.announcement != nil)),
+            Item(title: L10n.t("To logo"), icon: "seal", key: "F6", action: .clearToLogo, on: lit(live.logo)),
         ]
     }
 
     private var anythingLive: Bool {
-        live.currentSlide != nil || live.media != nil || live.audio != nil || !live.props.isEmpty || live.message != nil || live.announcement != nil
+        if probe { return false }
+        return live.currentSlide != nil || live.media != nil || live.audio != nil || !live.props.isEmpty || live.message != nil || live.announcement != nil
     }
 
     var body: some View {
         HStack(spacing: 6) {
             // Clear all glows red while anything is up.
             Button { live.perform(.clearAll) } label: {
-                Text("Clear all").font(Signal.sans(11, .bold)).textCase(.uppercase).tracking(0.6)
-                    .lineLimit(1).fixedSize()
+                Text(L10n.t("Clear all##bar")).font(Signal.sans(11, .bold)).textCase(.uppercase).tracking(0.6)
+                    .lineLimit(1).fixedSize().centeredOnCaps(11)
                     .foregroundStyle(anythingLive ? Signal.ink : Signal.inkMuted)
                     .padding(.horizontal, 12).frame(height: 28)
                     .background(RoundedRectangle(cornerRadius: Signal.rSM).fill(anythingLive ? Signal.program.opacity(0.2) : .clear))
@@ -645,12 +734,9 @@ struct ClearBar: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("Clear every layer (F1). Drag onto a slide to clear everything there.")
-                .slideCommand(SlideCommand(title: "Clear all", actions: [.clearAll]))
-            ViewThatFits(in: .horizontal) {
-                row(labels: true)
-                row(labels: false)
-            }
+            .help(L10n.t("Clear every layer (F1). Drag onto a slide to clear everything there."))
+                .slideCommand(SlideCommand(title: L10n.t("Clear all"), actions: [.clearAll]))
+            row(labels: labels)
             .showGate(.layerClears, compact: true)
         }
     }
@@ -666,9 +752,10 @@ struct ClearBar: View {
                     if item.action == .clearToLogo, Store.shared.show.logo == nil { noLogo = true }
                 } label: {
                     HStack(spacing: 5) {
-                        Image(systemName: item.icon).font(.system(size: 10))
-                        if labels { Text(item.title).font(Signal.sans(11, .semibold)).lineLimit(1).fixedSize() }
+                        Image(systemName: item.icon).font(.system(size: 10)).centeredOnCaps(10)
+                        if labels { Text(L10n.t(item.title)).font(Signal.sans(11, .semibold)).lineLimit(1).fixedSize().centeredOnCaps(11) }
                     }
+                    .centeredOnCaps(10)     // the stack too: it passes its baseline up, not its centre
                     // A layer that's showing glows red; click it to clear it. To logo isn't a layer, so it keeps the accent underline.
                     .foregroundStyle(item.on ? Signal.ink : Signal.inkSubtle)
                     .padding(.horizontal, labels ? 8 : 7).frame(height: 26)
@@ -680,16 +767,16 @@ struct ClearBar: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(item.title == "To logo" ? "Clear to logo" : "Clear \(item.title.lowercased())")
+                .accessibilityLabel(item.title == "To logo" ? L10n.t("Clear to logo") : L10n.t("Clear \(L10n.t(item.title).lowercased())"))
                 .popover(isPresented: Binding(get: { noLogo && item.action == .clearToLogo }, set: { if !$0 { noLogo = false } }),
                          arrowEdge: .bottom) {
-                    Text("No logo is set, so the screens were cleared to black. Choose a logo in Settings, General.")
+                    Text(L10n.t("No logo is set, so the screens were cleared to black. Choose a logo in Settings, General."))
                         .font(Signal.sans(12)).frame(width: 260).padding(12)
                 }
-                .help("Clear \(item.title == "To logo" ? "to the logo" : item.title.lowercased())" + (item.key.map { " (\($0))" } ?? "")
-                      + ". Drag onto a slide to clear it there.")
+                .help(L10n.t("Clear \(item.title == "To logo" ? L10n.t("to the logo") : L10n.t(item.title).lowercased())") + (item.key.map { " (\($0))" } ?? "")
+                      + L10n.t(". Drag onto a slide to clear it there."))
                 // Drag a clear onto a slide, as the Layers rows allowed in older versions.
-                .slideCommand(SlideCommand(title: item.title == "To logo" ? "Clear to logo" : "Clear \(item.title.lowercased())", actions: [item.action]))
+                .slideCommand(SlideCommand(title: item.title == "To logo" ? L10n.t("Clear to logo") : L10n.t("Clear \(L10n.t(item.title).lowercased())"), actions: [item.action]))
             }
         }
         .fixedSize()
@@ -705,7 +792,7 @@ struct ShowModeButton: View {
         Button { Live.shared.perform(.showMode(!ui.showMode), source: "operator") } label: {
             HStack(spacing: 6) {
                 Image(systemName: ui.showMode ? "play.rectangle.fill" : "slider.horizontal.below.rectangle").font(.system(size: 11))
-                LabelText(ui.showMode ? "Show mode" : "Edit mode", size: 11)
+                LabelText(ui.showMode ? L10n.t("Show mode") : L10n.t("Edit mode"), size: 11)
             }
             .foregroundStyle(ui.showMode ? Signal.accent : Signal.inkMuted)
             .frame(width: 128, height: 24)          // the same size in both modes
@@ -716,8 +803,8 @@ struct ShowModeButton: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .help(ui.showMode
-              ? "Show mode: slides, messages, stage messages and clears; Churchfront Cues runs the rest. Click for Edit mode (Command-M)."
-              : "Edit mode: everything. Click for Show mode, for services run from Churchfront Cues (Command-M).")
+              ? L10n.t("Show mode: slides, messages, stage messages and clears; Churchfront Cues runs the rest. Click for Edit mode (Command-M).")
+              : L10n.t("Edit mode: everything. Click for Show mode, for services run from Churchfront Cues (Command-M)."))
     }
 }
 
@@ -734,7 +821,7 @@ struct CustomizeShowButton: View {
                 .frame(width: 26, height: 24).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help("Customize Show mode: choose what stays open, locked or hidden while presenting")
+        .help(L10n.t("Customize Show mode: choose what stays open, locked or hidden while presenting"))
     }
 }
 
@@ -757,7 +844,7 @@ enum SidebarWidth {
     static func openNarrow() {
         // After the first layout and the first-launch window fit.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            guard let w = NSApp.windows.first(where: { $0.title == "Churchfront Screens" }),
+            guard let w = NSApp.windows.first(where: { $0.title == AppIdentity.name }),
                   let content = w.contentView, let split = splitView(in: content) else { return }
             let total = split.bounds.width, d = split.dividerThickness
             let left = max(minimum, sidebar)

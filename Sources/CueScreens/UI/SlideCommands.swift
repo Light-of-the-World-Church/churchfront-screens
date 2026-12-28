@@ -12,16 +12,21 @@ struct SlideCommand: Codable, Transferable {
     var title: String
     var actions: [Action] = []
     var media: MediaRef? = nil
+    /// The rest of several dragged together from the media browser, after `media`.
+    var more: [MediaRef] = []
+    var allMedia: [MediaRef] { (media.map { [$0] } ?? []) + more }
+    /// How many the drag now going on holds, for what a slide shows while it hovers.
+    @MainActor static var dragging = 1
 
     static var transferRepresentation: some TransferRepresentation {
-        CodableRepresentation(contentType: .cueScreensCommand)
+        // Only for drops in this app: let go of over the desktop, Finder would save it there as a file.
+        CodableRepresentation(contentType: .cueScreensCommand).visibility(.ownProcess)
         // A picture, video or sound dragged from Finder: a worship background onto a slide.
         ProxyRepresentation(importing: { (url: URL) in
             guard let c = SlideCommand(file: url) else { throw CocoaError(.fileReadUnsupportedScheme) }
             return c
         })
     }
-
 
     /// Adds this to a slide: pictures and videos go behind it; everything
     /// else is fired when it goes live (a duplicate isn't added twice).
@@ -57,7 +62,7 @@ extension Store {
                 // A file dropped from Finder also lands in the media bin, ready for the next slide.
                 let files = items.compactMap(\.media).filter { m in [.image, .video, .audio].contains(m.kind) && !show.media.contains { $0.path == m.path } }
                 if !files.isEmpty { editShow { s in for m in files where !s.media.contains(where: { $0.path == m.path }) { s.media.append(m) } } }
-                Live.shared.log("Added \(items.map(\.title).joined(separator: ", ")) to slide \(si + 1) of \(p.name)")
+                Live.shared.log(L10n.t("Added \(items.map(\.title).joined(separator: ", ")) to slide \(si + 1) of \(p.name)"))
                 return true
             }
         }
@@ -81,7 +86,7 @@ extension Store {
 extension View {
     /// Makes this draggable onto a slide.
     func slideCommand(_ c: SlideCommand) -> some View {
-        draggable(c) { CommandChip(title: c.title, icon: CommandChip.icon(for: c)) }
+        draggable({ SlideCommand.dragging = 1; return c }()) { CommandChip(title: c.title, icon: CommandChip.icon(for: c)) }
     }
 
     /// A slide that takes dropped commands, lit while one hovers over it.
@@ -103,7 +108,7 @@ struct CommandChip: View {
     var body: some View {
         HStack(spacing: 4) {
             Image(systemName: icon).font(.system(size: compact ? 8 : 10, weight: .bold))
-            if !compact { Text(title).font(Signal.sans(11, .semibold)).lineLimit(1) }
+            if !compact { Text(L10n.t(title)).font(Signal.sans(11, .semibold)).lineLimit(1) }
         }
         .foregroundStyle(.white)
         .padding(.horizontal, compact ? 4 : 8).frame(height: compact ? 16 : 24)
@@ -123,7 +128,7 @@ struct CommandChip: View {
 
     static func icon(for a: Action) -> String {
         switch a {
-        case .startTimer, .stopTimer, .resetTimer: "timer"
+        case .startTimer, .stopTimer, .resetTimer, .startTimerFrom: "timer"
         case .macro: "bolt.fill"
         case .toggleProp: "square.on.square"
         case .showMessage, .hideMessage: "text.bubble"
@@ -150,17 +155,18 @@ extension Action {
     @MainActor var named: String {
         let s = Store.shared.show
         switch self {
-        case .startTimer(let id): return "Start " + (s.timers.first { $0.id == id }?.name ?? "timer")
-        case .stopTimer(let id): return "Stop " + (s.timers.first { $0.id == id }?.name ?? "timer")
-        case .resetTimer(let id): return "Reset " + (s.timers.first { $0.id == id }?.name ?? "timer")
-        case .macro(let id): return s.macros.first { $0.id == id }?.name ?? "Macro"
-        case .toggleProp(let id): return "Overlay " + (s.props.first { $0.id == id }?.name ?? "")
-        case .showMessage(let id, _): return "Message " + (s.messages.first { $0.id == id }?.name ?? "")
-        case .setLook(let id): return "Look " + (s.looks.first { $0.id == id }?.name ?? "")
+        case .startTimer(let id): let n = s.timers.first { $0.id == id }?.name ?? "timer"; return L10n.t("Start \(n)")
+        case .stopTimer(let id): let n = s.timers.first { $0.id == id }?.name ?? "timer"; return L10n.t("Stop \(n)")
+        case .startTimerFrom(let id, let s2): return L10n.t("\(s.timers.first { $0.id == id }?.name ?? "") from \(MinutesField.text(s2))")
+        case .resetTimer(let id): let n = s.timers.first { $0.id == id }?.name ?? "timer"; return L10n.t("Reset \(n)")
+        case .macro(let id): return s.macros.first { $0.id == id }?.name ?? L10n.t("Macro")
+        case .toggleProp(let id): let n = s.props.first { $0.id == id }?.name ?? ""; return L10n.t("Overlay \(n)")
+        case .showMessage(let id, _): let n = s.messages.first { $0.id == id }?.name ?? ""; return L10n.t("Message \(n)")
+        case .setLook(let id): let n = s.looks.first { $0.id == id }?.name ?? ""; return L10n.t("Look \(n)")
         case .setStageLayout(let screen, let id):
-            return "Stage " + (s.stageLayouts.first { $0.id == id }?.name ?? "layout") + (screen.flatMap { sid in s.screens.first { $0.id == sid }?.name }.map { " on \($0)" } ?? "")
-        case .playAudioPlaylist(let id): return "Music " + (s.audioPlaylists.first { $0.id == id }?.name ?? "")
-        default: return title
+            let n = s.stageLayouts.first { $0.id == id }?.name ?? "layout"; return L10n.t("Stage \(n)") + (screen.flatMap { sid in s.screens.first { $0.id == sid }?.name }.map { L10n.t(" on \($0)") } ?? "")
+        case .playAudioPlaylist(let id): let n = s.audioPlaylists.first { $0.id == id }?.name ?? ""; return L10n.t("Music \(n)")
+        default: return L10n.t(title)
         }
     }
 }
@@ -183,7 +189,7 @@ struct SlideActionBadges: View {
                 }
             }
             .buttonStyle(.plain)
-            .hoverSteps("When this slide goes live", by: slide.cuesBy) { slide.actions }
+            .hoverSteps(L10n.t("When this slide goes live"), by: slide.cuesBy) { slide.actions }
             .popover(isPresented: $open, arrowEdge: .bottom) {
                 SlideActionsList(presentationID: presentationID, slideID: slide.id).padding(12).frame(width: 300)
             }
@@ -203,7 +209,7 @@ struct SlideActionsList: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Caps("When this slide goes live")
+            Caps(L10n.t("When this slide goes live"))
             if let s = slide {
                 ForEach(Array(s.actions.enumerated()), id: \.offset) { i, a in
                     HStack(spacing: 8) {
@@ -211,11 +217,11 @@ struct SlideActionsList: View {
                         timerKind(a, at: i) ?? AnyView(Text(a.named).font(Signal.sans(12)).lineLimit(1))
                         Spacer()
                         Button { edit { $0.actions.remove(at: i) } } label: { Image(systemName: "xmark").font(.system(size: 9, weight: .bold)) }
-                            .buttonStyle(.plain).foregroundStyle(Signal.inkSubtle).help("Remove")
+                            .buttonStyle(.plain).foregroundStyle(Signal.inkSubtle).help(L10n.t("Remove"))
                     }
                 }
                 if s.actions.count > 1 {
-                    Text("They run in this order. Reorder them in the editor.").font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
+                    Text(L10n.t("They run in this order. Reorder them in the editor.")).font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
                 }
             }
         }
@@ -225,19 +231,21 @@ struct SlideActionsList: View {
     private func timerKind(_ a: Action, at i: Int) -> AnyView? {
         let id: UUID
         switch a {
-        case .startTimer(let t), .stopTimer(let t), .resetTimer(let t): id = t
+        case .startTimer(let t), .stopTimer(let t), .resetTimer(let t), .startTimerFrom(let t, _): id = t
         default: return nil
         }
-        let name = store.show.timers.first { $0.id == id }?.name ?? "Timer"
-        let kind: Int = { if case .startTimer = a { return 0 }; if case .stopTimer = a { return 1 }; return 2 }()
+        let name = store.show.timers.first { $0.id == id }?.name ?? L10n.t("Timer")
+        let kind: Int = { if case .startTimer = a { return 0 }; if case .stopTimer = a { return 1 }; if case .startTimerFrom = a { return 3 }; return 2 }()
+        let from: Double = { if case .startTimerFrom(_, let s) = a { return s }; return store.show.timers.first { $0.id == id }?.duration ?? 300 }()
         return AnyView(HStack(spacing: 6) {
             Picker("", selection: Binding(get: { kind }, set: { k in
-                edit { $0.actions[i] = k == 0 ? .startTimer(id) : (k == 1 ? .stopTimer(id) : .resetTimer(id)) }
+                edit { $0.actions[i] = k == 0 ? .startTimer(id) : k == 1 ? .stopTimer(id) : k == 3 ? .startTimerFrom(id, from) : .resetTimer(id) }
             })) {
-                Text("Start").tag(0); Text("Stop").tag(1); Text("Reset").tag(2)
+                Text(L10n.t("Start")).tag(0); Text(L10n.t("Stop")).tag(1); Text(L10n.t("Reset")).tag(2); Text(L10n.t("Start from")).tag(3)
             }
             .labelsHidden().fixedSize()
-            .help("What this slide does to the timer when it goes live")
+            .help(L10n.t("What this slide does to the timer when it goes live"))
+            if kind == 3 { MinutesField(seconds: Binding(get: { from }, set: { s in edit { $0.actions[i] = .startTimerFrom(id, s) } })) }
             Text(name).font(Signal.sans(12)).lineLimit(1)
         })
     }
@@ -245,18 +253,41 @@ struct SlideActionsList: View {
     private func edit(_ body: (inout Slide) -> Void) { store.editSlide(slideID, in: presentationID, body) }
 }
 
+/// Minutes and seconds, typed as 5:00.
+struct MinutesField: View {
+    @Binding var seconds: Double
+    @State private var typed = ""
+    @FocusState private var focused: Bool
+    static func text(_ s: Double) -> String { let n = Int(max(0, s).rounded()); return n >= 3600 ? String(format: "%d:%02d:%02d", n / 3600, n / 60 % 60, n % 60) : String(format: "%d:%02d", n / 60, n % 60) }
+    static func read(_ t: String) -> Double? {
+        let p = t.trimmingCharacters(in: .whitespaces).split(separator: ":", omittingEmptySubsequences: false).map { Double($0) }
+        guard !p.isEmpty, p.count <= 3, !p.contains(where: { $0 == nil }) else { return nil }
+        let v = p.compactMap { $0 }
+        return v.count == 1 ? v[0] * 60 : v.reduce(0) { $0 * 60 + $1 }          // 5 is five minutes
+    }
+    var body: some View {
+        TextField("5:00", text: $typed).frame(width: 54).multilineTextAlignment(.trailing).focused($focused)
+            .onAppear { typed = Self.text(seconds) }
+            .onChange(of: seconds) { _, s in if !focused { typed = Self.text(s) } }
+            .onChange(of: focused) { _, f in if !f { apply() } }
+            .onSubmit { apply() }
+            .help(L10n.t("Minutes and seconds, such as 5:00"))
+    }
+    private func apply() { if let s = Self.read(typed), s > 0, s != seconds { seconds = s }; typed = Self.text(seconds) }
+}
+
 /// Every command that isn't a timer, macro, overlay or the like, ready to
 /// drag onto a slide (the Commands section of the Macros tab).
 struct CommandPalette: View {
     static let commands: [(String, Action)] = [
-        ("Next slide", .next), ("Previous slide", .previous),
-        ("Next playlist item", .nextItem), ("Previous playlist item", .previousItem),
-        ("Clear all", .clearAll), ("Clear to logo", .clearToLogo),
-        ("Clear slide", .clear(.slide)), ("Clear media", .clear(.media)),
-        ("Clear overlays", .clear(.props)), ("Clear announcements", .clear(.announcements)),
-        ("Hide message", .hideMessage), ("Hide stage message", .hideStageMessage),
-        ("Pause media", .pauseMedia), ("Resume media", .resumeMedia),
-        ("Next music track", .nextTrack), ("Stop music", .stopAudio),
+        (L10n.t("Next slide"), .next), (L10n.t("Previous slide"), .previous),
+        (L10n.t("Next playlist item"), .nextItem), (L10n.t("Previous playlist item"), .previousItem),
+        (L10n.t("Clear all"), .clearAll), (L10n.t("Clear to logo"), .clearToLogo),
+        (L10n.t("Clear slide"), .clear(.slide)), (L10n.t("Clear media"), .clear(.media)),
+        (L10n.t("Clear overlays"), .clear(.props)), (L10n.t("Clear announcements"), .clear(.announcements)),
+        (L10n.t("Hide message"), .hideMessage), (L10n.t("Hide stage message"), .hideStageMessage),
+        (L10n.t("Pause media"), .pauseMedia), (L10n.t("Resume media"), .resumeMedia),
+        (L10n.t("Next music track"), .nextTrack), (L10n.t("Stop music"), .stopAudio),
     ]
 
     var body: some View {
@@ -266,7 +297,7 @@ struct CommandPalette: View {
             ForEach(Self.commands, id: \.0) { title, action in
                 HStack(spacing: 6) {
                     Image(systemName: CommandChip.icon(for: action)).font(.system(size: 10)).foregroundStyle(Signal.accent)
-                    Text(title).font(Signal.sans(11, .semibold)).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                    Text(L10n.t(title)).font(Signal.sans(11, .semibold)).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, 8).padding(.vertical, 4).frame(minHeight: 28)
@@ -274,7 +305,7 @@ struct CommandPalette: View {
                 .contentShape(Rectangle())
                 .onTapGesture(count: 2) { Live.shared.perform(action) }
                 .slideCommand(SlideCommand(title: title, actions: [action]))
-                .help("Drag onto a slide. Double-click to run it now.")
+                .help(L10n.t("Drag onto a slide. Double-click to run it now."))
             }
         }
     }
@@ -286,15 +317,15 @@ enum ActionCategory: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .screens: "Looks, stage and canvases"
-        case .clear: "Clears"
-        case .media: "Video and media"
-        case .music: "Music and audio"
-        case .timer: "Timers"
-        case .overlay: "Overlays and messages"
-        case .navigate: "Slides and waits"
-        case .macro: "Macros"
-        case .control: "MIDI and network"
+        case .screens: L10n.t("Looks, stage and canvases")
+        case .clear: L10n.t("Clears")
+        case .media: L10n.t("Video and media")
+        case .music: L10n.t("Music and audio")
+        case .timer: L10n.t("Timers")
+        case .overlay: L10n.t("Overlays and messages")
+        case .navigate: L10n.t("Slides and waits")
+        case .macro: L10n.t("Macros")
+        case .control: L10n.t("MIDI and network")
         }
     }
 
@@ -321,7 +352,7 @@ extension Action {
         case .playMedia(let m): m.kind == .audio ? .music : .media
         case .pauseMedia, .resumeMedia: .media
         case .playAudioPlaylist, .nextTrack, .stopAudio: .music
-        case .startTimer, .stopTimer, .resetTimer: .timer
+        case .startTimer, .stopTimer, .resetTimer, .startTimerFrom: .timer
         case .toggleProp, .showMessage, .hideMessage, .stageMessage, .hideStageMessage: .overlay
         case .next, .previous, .nextItem, .previousItem, .triggerSlide, .triggerPlaylistItem, .triggerGroup, .wait: .navigate
         case .macro: .macro

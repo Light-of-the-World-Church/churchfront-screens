@@ -17,6 +17,14 @@ enum LyricParser {
         var t = line.trimmingCharacters(in: .whitespaces)
         if t.hasPrefix("[") && t.hasSuffix("]") { return String(t.dropFirst().dropLast()).trimmingCharacters(in: .whitespaces) }
         if t.hasSuffix(":") { t.removeLast() }
+        // Ours: "Куплет 2", "Припев" keep their own names.
+        let en = SongParts.english(t)
+        if en != t.trimmingCharacters(in: .whitespaces) {
+            let rest = en.lowercased().drop { !$0.isNumber }
+            let bare = SongParts.words.contains { t.lowercased().trimmingCharacters(in: .whitespaces) == $0.bg }
+            if bare || (rest.allSatisfy { $0.isNumber || $0 == "x" || $0 == "х" || $0 == " " } && !rest.isEmpty && t.split(separator: " ").count <= 3) { return t.prefix(1).uppercased() + t.dropFirst().lowercased() }
+            return nil
+        }
         let lower = t.lowercased()
         for w in sectionWords where lower == w || lower.hasPrefix(w + " ") {
             let rest = lower.dropFirst(w.count).trimmingCharacters(in: .whitespaces)
@@ -36,7 +44,7 @@ enum LyricParser {
         func flushStanza() {
             guard !stanza.isEmpty else { return }
             if current == nil {
-                current = SlideGroup(name: "Verse 1", color: SlideGroup.defaultColor(for: "Verse"))
+                current = SlideGroup(name: SongParts.local("Verse") + " 1", color: SlideGroup.defaultColor(for: "Verse"))
             }
             let chunks: [[String]]
             if linesPerSlide > 0 {
@@ -96,20 +104,20 @@ enum Defaults {
     static func show() -> ShowConfig {
         var s = ShowConfig()
 
-        var lyrics = Theme(name: "Worship Lyrics")
+        var lyrics = Theme(name: L10n.t("Worship Lyrics"))
         lyrics.id = lyricsThemeID
         lyrics.text.size = 88
         lyrics.text.weight = 700
         lyrics.background = .clear          // lyrics sit over whatever the media layer plays
 
-        var lower = Theme(name: "Lower Third")
+        var lower = Theme(name: L10n.t("Lower Third"))
         lower.id = lowerThirdThemeID
         lower.text.size = 58
         lower.text.vAlign = .bottom
         lower.textBox = Box(x: 160, y: 760, w: 1600, h: 250)
         lower.background = .clear
 
-        var message = Theme(name: "Sermon")
+        var message = Theme(name: L10n.t("Sermon"))
         message.id = messageThemeID
         message.text.size = 76
         message.text.hAlign = .leading
@@ -119,35 +127,35 @@ enum Defaults {
         s.themes = [lyrics, lower, message]
 
         s.screens = [
-            ScreenConfig(id: audienceID, name: "Front Screens", role: .audience, output: .none),
-            ScreenConfig(id: streamID, name: "Stream", role: .audience, output: .none),
-            ScreenConfig(id: stageID, name: "Stage", role: .stage, output: .none),
+            ScreenConfig(id: audienceID, name: L10n.t("Front Screens"), role: .audience, output: .none),
+            ScreenConfig(id: streamID, name: L10n.t("Stream"), role: .audience, output: .none),
+            ScreenConfig(id: stageID, name: L10n.t("Stage"), role: .stage, output: .none),
         ]
 
-        var service = Look(name: "Service")
+        var service = Look(name: L10n.t("Service"))
         service.screens[streamID] = ScreenLook(layers: [.slide, .props, .messages], themeID: lowerThirdThemeID)
-        var lyricsOnly = Look(name: "Lyrics only")
+        var lyricsOnly = Look(name: L10n.t("Lyrics only"))
         lyricsOnly.screens[audienceID] = ScreenLook(layers: [.slide, .messages])
         lyricsOnly.screens[streamID] = ScreenLook(layers: [.slide], themeID: lowerThirdThemeID)
-        var preservice = Look(name: "Pre-service")
+        var preservice = Look(name: L10n.t("Pre-service"))
         preservice.screens[streamID] = ScreenLook(layers: [.media, .announcements])
         s.looks = [service, lyricsOnly, preservice]
         s.lookID = service.id
 
         s.timers = [
-            TimerDef(id: countdownTimerID, name: "Service Countdown", kind: .countdown, duration: 300),
-            TimerDef(id: serviceTimerID, name: "Service Clock", kind: .elapsed),
+            TimerDef(id: countdownTimerID, name: L10n.t("Service Countdown"), kind: .countdown, duration: 300),
+            TimerDef(id: serviceTimerID, name: L10n.t("Service Clock"), kind: .elapsed),
         ]
 
         s.stageLayouts = [stageLayout()]
         s.screens[2].stageLayoutID = s.stageLayouts[0].id
 
         s.messages = [
-            MessageDef(name: "Parent Page", template: "Parent of {Child}, please come to the kids check in"),
-            MessageDef(name: "Vehicle", template: "{Message=Owner of a }"),
+            MessageDef(name: L10n.t("Parent Page"), template: L10n.t("Parent of {Child}, please come to the kids check in")),
+            MessageDef(name: L10n.t("Vehicle"), template: L10n.t("{Message=Owner of a }")),
         ]
 
-        var logo = Prop(name: "Corner Bug")
+        var logo = Prop(name: L10n.t("Corner Bug"))
         logo.elements = [SlideElement(kind: .text, text: "LIVE", box: Box(x: 1680, y: 60, w: 180, h: 70),
                                       style: {
                                           var t = TextStyle(); t.size = 34; t.weight = 800; t.color = .midnight; t.shadow = false
@@ -156,15 +164,15 @@ enum Defaults {
         s.props = [logo]
 
         s.macros = [
-            Macro(name: "Walk-in", color: .refresh, actions: [.setLook(preservice.id), .clear(.slide), .startTimer(countdownTimerID)]),
-            Macro(name: "Service", color: .grey, actions: [.setLook(service.id), .clear(.announcements), .startTimer(serviceTimerID)]),
-            Macro(name: "Clear all", color: .grey, actions: [.clearAll]),
+            Macro(name: L10n.t("Walk-in"), color: .refresh, actions: [.setLook(preservice.id), .clear(.slide), .startTimer(countdownTimerID)]),
+            Macro(name: L10n.t("Service"), color: .grey, actions: [.setLook(service.id), .clear(.announcements), .startTimer(serviceTimerID)]),
+            Macro(name: L10n.t("Clear all"), color: .grey, actions: [.clearAll]),
         ]
         return s
     }
 
     static func stageLayout() -> StageLayout {
-        var st = StageLayout(name: "Band")
+        var st = StageLayout(name: L10n.t("Band"))
         st.items = [
             StageItem(kind: .currentText, box: Box(x: 40, y: 40, w: 1180, h: 640), size: 72),
             StageItem(kind: .nextText, box: Box(x: 40, y: 700, w: 1180, h: 340), size: 48, color: .refresh),
@@ -205,6 +213,7 @@ enum Defaults {
     }
 
     static func presentations(themes: [Theme]) -> [Presentation] {
+        if L10n.code == "bg" { return bulgarian() }
         let amazing = """
         [Verse 1]
         Amazing grace how sweet the sound
@@ -299,9 +308,57 @@ enum Defaults {
         return [a, h, d, welcome, sermon]
     }
 
+    /// Ours: the first library in Bulgarian. The words are our own, so nothing here belongs to anybody else.
+    private static func bulgarian() -> [Presentation] {
+        let song = """
+        [Куплет 1]
+        Пеем на Бога с радост днес
+        сърцата пълни са с хвала
+
+        Той ни събра и ни обича
+        и ни дарява светлина
+
+        [Припев]
+        Слава на Бога, слава
+        Неговата любов е над нас
+
+        [Куплет 2]
+        В трудния ден Той е до мене
+        води ме нежно за ръка
+
+        [Мост]
+        Ти си верен, Ти си свят
+        """
+        var a = Presentation(name: "Примерна песен", kind: .song, groups: LyricParser.parse(song))
+        a.themeID = lyricsThemeID
+        var welcome = Presentation(name: "Добре дошли", kind: .announcement)
+        welcome.themeID = messageThemeID
+        welcome.loops = true
+        welcome.groups = [SlideGroup(name: "Обяви", color: SlideGroup.defaultColor(for: "Title"), slides: [
+            .text("Добре дошли у дома", label: "Добре дошли"),
+            .text("След службата\nкафе и разговор във фоайето", label: "Кафе"),
+            .text("Детското служение започва\n20 минути преди службата", label: "Деца"),
+        ])]
+        for i in welcome.groups[0].slides.indices { welcome.groups[0].slides[i].autoAdvance = 8 }
+        var sermon = Presentation(name: "Проповед", kind: .message)
+        sermon.themeID = messageThemeID
+        sermon.groups = [
+            SlideGroup(name: "Заглавие", color: SlideGroup.defaultColor(for: "Title"), slides: [.text("Благодатта ни води у дома", label: "Заглавие")]),
+            SlideGroup(name: "Точка 1", color: SlideGroup.defaultColor(for: "Point"), slides: [.text("Благодатта ни намира")]),
+            SlideGroup(name: "Точка 2", color: SlideGroup.defaultColor(for: "Point"), slides: [.text("Благодатта ни пази")]),
+        ]
+        return [a, welcome, sermon]
+    }
+
     static func playlists(_ ps: [Presentation]) -> [Playlist] {
         func item(_ name: String) -> PlaylistItem? {
             ps.first { $0.name == name }.map { PlaylistItem(kind: .presentation($0.id)) }
+        }
+        if L10n.code == "bg" {
+            var pl = Playlist(name: "Неделя", date: Date())
+            pl.items = [PlaylistItem(kind: .header("Преди службата")), item("Добре дошли"), PlaylistItem(kind: .header("Хваление")), item("Примерна песен"),
+                        PlaylistItem(kind: .header("Слово")), item("Проповед")].compactMap { $0 }
+            return [pl]
         }
         var pl = Playlist(name: "Sunday", date: Date())
         pl.items = [

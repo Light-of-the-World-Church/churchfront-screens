@@ -32,11 +32,11 @@ enum MediaFilter {
         let placed = img.extent
         if abs(a.brightness) > 0.001 || abs(a.contrast - 1) > 0.001 || abs(a.saturation - 1) > 0.001 {
             let f = CIFilter.colorControls()
-            f.inputImage = img
+            f.inputImage = a.asSeen ? img.applyingFilter("CILinearToSRGBToneCurve") : img
             f.brightness = Float(a.brightness)
             f.contrast = Float(a.contrast)
             f.saturation = Float(a.saturation)
-            img = f.outputImage ?? img
+            if let out = f.outputImage { img = a.asSeen ? out.applyingFilter("CISRGBToneCurveToLinear") : out }
         }
         if a.blur > 0.05 {
             let f = CIFilter.gaussianBlur()
@@ -44,14 +44,19 @@ enum MediaFilter {
             f.radius = Float(a.blur * pointScale)
             img = (f.outputImage ?? img).cropped(to: placed)
         }
+        if !a.effects.isEmpty {
+            // Ours: on what the screen will show, so edges and patterns sit against the screen's own shape.
+            img = a.effects.reduce(img.cropped(to: CGRect(origin: .zero, size: size))) { $1.apply($0, scale: pointScale) }
+        }
         return img.cropped(to: CGRect(origin: .zero, size: size))
     }
 
     /// A video composition that applies `a` to every frame at `renderSize`,
     /// or nil when the picture is unchanged (the player then draws the file
     /// as is, which is cheaper).
-    static func composition(for asset: AVAsset, _ a: MediaAdjust?, renderSize: CGSize = canvasSize) -> AVVideoComposition? {
-        guard let a, a.changesPicture else { return nil }
+    /// `everything` bakes fitting and stretching in too, for a player whose view doesn't know the scaling.
+    static func composition(for asset: AVAsset, _ a: MediaAdjust?, renderSize: CGSize = canvasSize, everything: Bool = false) -> AVVideoComposition? {
+        guard let a, everything ? a.changesPicture : a.needsFilter else { return nil }
         let scale = renderSize.width / canvasSize.width
         let comp = AVMutableVideoComposition(asset: asset) { request in
             let out = apply(request.sourceImage, a, into: renderSize, pointScale: scale)
@@ -72,12 +77,12 @@ enum MediaFilter {
 final class AdjustedImages {
     static let shared = AdjustedImages()
     private struct Key: Hashable { var path: String; var adjust: MediaAdjust; var w: Int; var h: Int }
-    private var cache: [Key: NSImage] = [:]
+    private let shelf = PictureShelf<Key>(megabytes: 300)
 
     func image(_ m: MediaRef, size: CGSize, scale: CGFloat) -> NSImage? {
         let px = CGSize(width: max(1, (size.width * scale).rounded()), height: max(1, (size.height * scale).rounded()))
         let key = Key(path: m.path, adjust: m.adjust ?? MediaAdjust(), w: Int(px.width), h: Int(px.height))
-        if let i = cache[key] { return i }
+        if let i = shelf[key] { return i }
         let source: CIImage?
         switch m.kind {
         case .image: source = ImageCache.shared.image(m.path).flatMap { $0.cgImage(forProposedRect: nil, context: nil, hints: nil) }.map { CIImage(cgImage: $0) }
@@ -89,8 +94,7 @@ final class AdjustedImages {
         let out = MediaFilter.apply(source, m.adjust, into: px, pointScale: scale)
         guard let cg = MediaFilter.context.createCGImage(out, from: CGRect(origin: .zero, size: px)) else { return nil }
         let img = NSImage(cgImage: cg, size: size)
-        if cache.count > 200 { cache.removeAll() }
-        cache[key] = img
+        shelf.keep(img, as: key)
         return img
     }
 }

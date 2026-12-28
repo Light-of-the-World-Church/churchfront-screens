@@ -48,6 +48,8 @@ final class FrameCompositor: @unchecked Sendable {
     let visible: CGRect
     /// True when the picture is the screen at its own size rather than scaled to the frame.
     let placed: Bool
+    /// Ours: a stage screen keeps the 1920 by 1080 layout whatever its shape.
+    let stage: Bool
 
     /// One region of a screen, in the screen's own pixels (top left origin), sent 1:1 to the frame's top left.
     struct Placement: Equatable {
@@ -76,11 +78,11 @@ final class FrameCompositor: @unchecked Sendable {
     /// What a layer shows, for the outputs.
     enum Picture {
         case still(CIImage)                         // placed on the canvas, in output pixels
-        case video(VideoFeed)                       // the media deck's frames
+        case video(VideoFeed, MediaAdjust.Scaling = .fill)   // the media deck's frames
         case camera
         case ndi
         case window                                 // another app's window, fitted
-        case overlay(CIImage, videos: [PlacedFeed]) // rendered slide and the videos placed on it
+        case overlay(CIImage, videos: [PlacedFeed], glass: [Glass] = []) // rendered slide, the videos placed on it, and its glass boxes (ours)
         case canvas(CanvasSource, MediaCanvas, CanvasPart)   // this screen's slice of a canvas
     }
 
@@ -96,6 +98,13 @@ final class FrameCompositor: @unchecked Sendable {
     struct PlacedFeed {
         var feed: VideoFeed
         var rect: CGRect
+        var opacity: Double = 1                     // ours: a video that comes in on its own
+    }
+
+    /// Ours: boxes that blur what is behind them: white where they are, and how much, in output pixels.
+    struct Glass {
+        var mask: CIImage
+        var radius: Double
     }
 
     /// One layer's pictures, the newest last, each part way through its change.
@@ -153,8 +162,9 @@ final class FrameCompositor: @unchecked Sendable {
     }()
     static let sRGB = CGColorSpace(name: CGColorSpace.sRGB)!
 
-    init(screenID: UUID, width: Int, height: Int, frameRate: Double, keying: Bool, placement: Placement? = nil) {
+    init(screenID: UUID, width: Int, height: Int, frameRate: Double, keying: Bool, placement: Placement? = nil, stage: Bool = false) {
         self.screenID = screenID
+        self.stage = stage
         self.width = max(16, width)
         self.height = max(16, height)
         self.frameRate = frameRate > 1 ? frameRate : 30
@@ -213,6 +223,26 @@ final class FrameCompositor: @unchecked Sendable {
         t.resume()
     }
 
+    #if DEBUG
+    /// Ours, for the long test: how each frame kept its time. Set before start().
+    final class Pace: @unchecked Sendable {
+        private let lock = NSLock()
+        private var last = 0.0, frames = 0, late = 0, lost = 0, stills = 0, slowest = 0.0, gap = 0.0, sum = 0.0, over = 0
+        func still(_ now: Double) { lock.lock(); stills += 1; last = now; lock.unlock() }
+        func frame(_ now: Double, work: Double, due: Double) {
+            lock.lock(); defer { lock.unlock() }
+            frames += 1; sum += work; slowest = max(slowest, work); if work > due { over += 1 }
+            if last > 0 { let d = now - last; gap = max(gap, d); if d > due * 1.5 { late += 1; lost += Int((d / due).rounded()) - 1 } }
+            last = now
+        }
+        var report: [String: Any] {
+            lock.lock(); defer { lock.unlock() }
+            return ["frames": frames, "stills": stills, "late": late, "lost": lost, "over": over, "slowestMs": (slowest * 1000).rounded(), "averageMs": (sum / Double(max(1, frames)) * 10_000).rounded() / 10, "longestGapMs": (gap * 1000).rounded()]
+        }
+    }
+    var pace: Pace?
+    #endif
+
     /// Stops the timer and the observation. Waits for a frame in progress.
     @MainActor func stop() {
         renderer?.stop()
@@ -240,10 +270,19 @@ final class FrameCompositor: @unchecked Sendable {
         }
         let still = every != nil && gen == sentGeneration && now - sentAt < every! && isStill(at: now)
         lock.unlock()
-        if still { skippedFrames &+= 1; return }
+        if still {
+            skippedFrames &+= 1
+            #if DEBUG
+            pace?.still(now)
+            #endif
+            return
+        }
         guard let buffer = renderFrame(hostTime: now) else { return }
         sentGeneration = gen; sentAt = now
         for s in targets { s.deliver(buffer) }
+        #if DEBUG
+        pace?.frame(now, work: CACurrentMediaTime() - now, due: 1 / frameRate)
+        #endif
     }
 
     /// True when what this screen shows can't change by itself: no transition part way and no moving picture.
@@ -262,7 +301,7 @@ final class FrameCompositor: @unchecked Sendable {
     static func isStill(_ p: Picture) -> Bool {
         switch p {
         case .still: return true
-        case .overlay(_, let videos): return videos.isEmpty
+        case .overlay(_, let videos, _): return videos.isEmpty
         case .canvas(.still, _, _): return true
         case .video, .camera, .ndi, .window, .canvas: return false
         }
@@ -302,6 +341,7 @@ final class FrameCompositor: @unchecked Sendable {
 
         let bounds = CGRect(x: 0, y: 0, width: width, height: height)
         var image = layerImage(media, opaque: true, at: hostTime)
+        image = glass(upper, over: image, at: hostTime)
         image = layerImage(upper, opaque: false, at: hostTime).composited(over: image)
         if let s = shape, !s.isPlain {
             image = ScreenShaping.apply(s, to: image, size: bounds.size, keying: keying)
@@ -339,9 +379,13 @@ final class FrameCompositor: @unchecked Sendable {
     }
 
     /// Where the 1920 by 1080 canvas sits in the picture, letterboxed (words and overlays keep their places).
+    /// Ours: on a placed screen wider than 16:9 (an LED wall) the words canvas is as wide as the screen.
+    var wordsCanvas: CGSize { placed && !stage ? ScreenConfig.wordsCanvas(width: picture.width, height: picture.height) : canvasSize }
+
     var canvasRect: CGRect {
-        let s = min(picture.width / canvasSize.width, picture.height / canvasSize.height)
-        let w = canvasSize.width * s, h = canvasSize.height * s
+        let words = wordsCanvas
+        let s = min(picture.width / words.width, picture.height / words.height)
+        let w = words.width * s, h = words.height * s
         return CGRect(x: picture.midX - w / 2, y: picture.midY - h / 2, width: w, height: h)
     }
 
@@ -349,8 +393,9 @@ final class FrameCompositor: @unchecked Sendable {
     /// windows), the overflow cropped; the letterboxed canvas otherwise, as before.
     var mediaRect: CGRect {
         guard placed else { return canvasRect }
-        let s = max(picture.width / canvasSize.width, picture.height / canvasSize.height)
-        let w = canvasSize.width * s, h = canvasSize.height * s
+        let own = wordsCanvas          // ours: a screen wider than 16:9 has a media canvas of its own shape
+        let s = max(picture.width / own.width, picture.height / own.height)
+        let w = own.width * s, h = own.height * s
         return CGRect(x: picture.midX - w / 2, y: picture.midY - h / 2, width: w, height: h)
     }
 
@@ -384,7 +429,7 @@ final class FrameCompositor: @unchecked Sendable {
     private func image(of pic: Picture, at now: CFTimeInterval) -> CIImage {
         switch pic {
         case .still(let img): return img
-        case .video(let feed): return feed.frame(hostTime: now).map { videoImage($0) } ?? .empty()
+        case .video(let feed, let scaling): return feed.frame(hostTime: now).map { videoImage($0, scaling: scaling) } ?? .empty()
         case .camera: return CameraFeed.shared.frame().map { videoImage($0) } ?? .empty()
         case .ndi: return NDIFeed.shared.frame().map { videoImage($0) } ?? .empty()
         case .window: return WindowFeed.shared.frame().map { videoImage($0, fit: true) } ?? .empty()
@@ -399,17 +444,17 @@ final class FrameCompositor: @unchecked Sendable {
             case .window: img = WindowFeed.shared.frame().map { CIImage(cvPixelBuffer: $0) }
             }
             return img.map { CanvasCompositing.image($0, canvas: c, part: part, in: placed ? picture : canvasRect) } ?? .empty()
-        case .overlay(let overlay, let videos):
+        case .overlay(let overlay, let videos, _):
             var img = CIImage.empty()
             for v in videos {
                 guard let pb = v.feed.frame(hostTime: now) else { continue }
                 let src = CIImage(cvPixelBuffer: pb)
                 let e = src.extent
                 guard e.width > 0, e.height > 0 else { continue }
-                img = src.transformed(by: CGAffineTransform(translationX: -e.minX, y: -e.minY))
+                let placed = src.transformed(by: CGAffineTransform(translationX: -e.minX, y: -e.minY))
                     .transformed(by: CGAffineTransform(scaleX: v.rect.width / e.width, y: v.rect.height / e.height))
                     .transformed(by: CGAffineTransform(translationX: v.rect.minX, y: v.rect.minY))
-                    .composited(over: img)
+                img = Self.faded(placed, v.opacity).composited(over: img)
             }
             return overlay.composited(over: img)
         }
@@ -419,6 +464,13 @@ final class FrameCompositor: @unchecked Sendable {
     private func apply(_ look: Transition.Look, to src: CIImage) -> CIImage {
         let r = canvasRect
         var img = src
+        if look.burn > 0.001 {
+            // Ours: as LookEffect does it in a window.
+            let f = CIFilter.colorControls()
+            f.inputImage = img.applyingFilter("CILinearToSRGBToneCurve")
+            f.saturation = Float(1 + 1.6 * look.burn); f.contrast = Float(1 + 1.1 * look.burn); f.brightness = Float(-0.12 * look.burn)
+            img = f.outputImage?.applyingFilter("CISRGBToneCurveToLinear") ?? img
+        }
         if abs(look.scale - 1) > 0.0001 {
             img = img.transformed(by: CGAffineTransform(translationX: -r.midX, y: -r.midY)
                 .concatenating(CGAffineTransform(scaleX: look.scale, y: look.scale))
@@ -431,31 +483,57 @@ final class FrameCompositor: @unchecked Sendable {
             img = img.cropped(to: CGRect(x: r.minX + v.minX * r.width, y: r.minY + (1 - v.maxY) * r.height,
                                          width: v.width * r.width, height: v.height * r.height))
         }
-        if look.opacity < 0.999 {
-            let a = CGFloat(max(0, look.opacity))
-            let f = CIFilter.colorMatrix()
-            f.inputImage = img
-            f.rVector = CIVector(x: a, y: 0, z: 0, w: 0)
-            f.gVector = CIVector(x: 0, y: a, z: 0, w: 0)
-            f.bVector = CIVector(x: 0, y: 0, z: a, w: 0)
-            f.aVector = CIVector(x: 0, y: 0, z: 0, w: a)
-            img = f.outputImage ?? img
+        return Self.faded(img, look.opacity)
+    }
+
+    private static func faded(_ img: CIImage, _ opacity: Double) -> CIImage {
+        guard opacity < 0.999 else { return img }
+        let a = CGFloat(max(0, opacity))
+        let f = CIFilter.colorMatrix()
+        f.inputImage = img
+        f.rVector = CIVector(x: a, y: 0, z: 0, w: 0)
+        f.gVector = CIVector(x: 0, y: a, z: 0, w: 0)
+        f.bVector = CIVector(x: 0, y: 0, z: a, w: 0)
+        f.aVector = CIVector(x: 0, y: 0, z: 0, w: a)
+        return f.outputImage ?? img
+    }
+
+    /// Ours: the media under each glass box, blurred, as far as its slide has come in.
+    private func glass(_ track: LayerTrack, over media: CIImage, at now: CFTimeInterval) -> CIImage {
+        var out = media
+        let list = track.entries
+        for (i, e) in list.enumerated() {
+            guard case .overlay(_, _, let panes)? = e.picture, !panes.isEmpty else { continue }
+            let next = i + 1 < list.count ? list[i + 1] : nil
+            let look = Transition.look(own: e.transition, enter: track.progress(e, now), next: next?.transition, exit: next.map { track.progress($0, now) },
+                                       nextIsEmpty: next.map { $0.picture == nil } ?? false, opaque: false)
+            guard look.visible else { continue }
+            var still = look; still.burn = 0
+            for g in panes {
+                let blur = CIFilter.gaussianBlur()
+                // In the screen's own tones, as a window blurs.
+                blur.inputImage = media.cropped(to: picture).applyingFilter("CILinearToSRGBToneCurve").clampedToExtent(); blur.radius = Float(g.radius)
+                let mix = CIFilter.blendWithAlphaMask()
+                mix.inputImage = blur.outputImage?.cropped(to: picture).applyingFilter("CISRGBToneCurveToLinear"); mix.backgroundImage = out; mix.maskImage = apply(still, to: g.mask)
+                out = mix.outputImage?.cropped(to: picture) ?? out
+            }
         }
-        return img
+        return out
     }
 
     /// The player's frame, aspect filled into the canvas.
     /// A frame filling the canvas, or fitted inside it (`fit`: an app's window, so nothing is cut off).
-    private func videoImage(_ pb: CVPixelBuffer, fit: Bool = false) -> CIImage {
+    private func videoImage(_ pb: CVPixelBuffer, fit: Bool = false, scaling: MediaAdjust.Scaling = .fill) -> CIImage {
         let src = CIImage(cvPixelBuffer: pb)
         let r = fit ? canvasRect : mediaRect
         let e = src.extent
         guard e.width > 0, e.height > 0 else { return .empty() }
-        let s = fit ? min(r.width / e.width, r.height / e.height) : max(r.width / e.width, r.height / e.height)
-        let w = e.width * s, h = e.height * s
+        var sx = r.width / e.width, sy = r.height / e.height
+        if fit || scaling == .fit { sx = min(sx, sy); sy = sx } else if scaling == .fill { sx = max(sx, sy); sy = sx }
+        let w = e.width * sx, h = e.height * sy
         return src
             .transformed(by: CGAffineTransform(translationX: -e.minX, y: -e.minY))
-            .transformed(by: CGAffineTransform(scaleX: s, y: s))
+            .transformed(by: CGAffineTransform(scaleX: sx, y: sy))
             .transformed(by: CGAffineTransform(translationX: r.midX - w / 2, y: r.midY - h / 2))
             .cropped(to: placed ? picture : r)
     }
@@ -588,14 +666,26 @@ private final class OverlayRenderer {
         // `ImageRenderer` hands back an old, uncleared picture for a view that
         // draws nothing (a cleared output showed words from minutes before).
         let snapshot = isStage ? nil : OverlaySnapshot.take(screenID: c.screenID)
-        let scale = r.width / canvasSize.width
+        let words = c.wordsCanvas
+        let scale = r.width / words.width
+        let mediaScale = c.mediaRect.width / words.width      // a cover needs more pixels than the words
         var overlay = CIImage.empty()
+        var glass: [FrameCompositor.Glass] = []
+        if !c.keying, let snapshot {
+            for s in [snapshot.slide, snapshot.announcement].compactMap({ $0 }) where s.lowerThird == nil {
+                for b in s.slide.backdropBlurs {
+                    let shapes = AnyView(BackdropShapes(slide: s.slide, theme: s.theme, radius: b).environment(\.wordsCanvas, words)
+                        .environment(\.buildNow, Date()).environment(\.buildStart, s.start).environment(\.buildClicks, s.clicks))
+                    if let cg = Self.draw(shapes, canvas: words, scale: scale) { glass.append(.init(mask: c.overlayImage(cg), radius: b * scale)) }
+                }
+            }
+        }
         if isStage || snapshot?.isEmpty == false {
             let content: AnyView = isStage
                 ? AnyView(CompositeOverlay(screenID: c.screenID, includeMedia: false).frame(width: canvasSize.width, height: canvasSize.height)
                             .environment(\.buildNow, Date()).environment(\.screenContext, c.screenID))
-                : AnyView(SnapshotOverlay(snapshot: snapshot!).environment(\.buildNow, Date()).environment(\.screenContext, c.screenID))
-            if let cg = Self.draw(content, scale: scale) {
+                : AnyView(SnapshotOverlay(snapshot: snapshot!).environment(\.wordsCanvas, words).environment(\.buildNow, Date()).environment(\.screenContext, c.screenID))
+            if let cg = Self.draw(content, canvas: words, scale: scale) {
                 overlay = c.overlayImage(cg)
             }
         }
@@ -622,15 +712,15 @@ private final class OverlayRenderer {
             case .camera: mediaPicture = c.keying ? nil : .canvas(.camera, canvas, part)
             case .ndi: mediaPicture = c.keying ? nil : .canvas(.ndi, canvas, part)
             case .window: mediaPicture = c.keying ? nil : .canvas(.window, canvas, part)
-            case .audio: mediaKey = nil
+            case .audio, .web: mediaKey = nil
             }
         } else if !isStage, screenCanvas == nil, look.layers.contains(.media), let m = live.media ?? (live.logo ? store.show.logo : nil) {
             mediaKey = AnyHashable(m.id)
             switch m.kind {
             case .video:
                 if let slot = MediaDeck.shared.slotIfShowing(m) {
-                    mediaPicture = c.keying ? nil : .video(slot.feed)
-                } else if let still = AdjustedImages.shared.image(m, size: canvasSize, scale: scale),
+                    mediaPicture = c.keying ? nil : .video(slot.feed, m.adjust?.scaling ?? .fill)
+                } else if let still = AdjustedImages.shared.image(m, size: words, scale: mediaScale),
                           let cg = still.cgImage(forProposedRect: nil, context: nil, hints: nil) {
                     mediaPicture = .still(c.overlayImage(cg, media: true))          // a video logo, as its still
                 }
@@ -640,29 +730,30 @@ private final class OverlayRenderer {
             case .color:
                 mediaPicture = .still(CIImage(color: CIColor(cgColor: (RGBA(hex: m.path) ?? .black).color.cgColor ?? .black)).cropped(to: c.placed ? c.picture : r))
             case .image:
-                if let img = AdjustedImages.shared.image(m, size: canvasSize, scale: scale),
+                if let img = AdjustedImages.shared.image(m, size: words, scale: mediaScale),
                    let cg = img.cgImage(forProposedRect: nil, context: nil, hints: nil) {
                     mediaPicture = .still(c.overlayImage(cg, media: true))
                 }
-            case .audio: mediaKey = nil
+            case .audio, .web: mediaKey = nil
             }
         }
 
         // Placed videos on the live slide and announcement.
-        var placed: [(MediaRef, Box)] = []
+        var placed: [(MediaRef, Box, CGSize, Double)] = []
         if !isStage {
-            if look.layers.contains(.slide), look.themeID == nil, let ps = live.currentSlide { placed += Self.videos(ps.slide) }
-            if look.layers.contains(.announcements), let ps = live.playSlide(live.announcement) { placed += Self.videos(ps.slide) }
+            if look.layers.contains(.slide), look.themeID == nil, let ps = live.currentSlide { placed += Self.videos(ps.slide, start: live.slideShownAt, clicks: live.slideClicks) }
+            if look.layers.contains(.announcements), let ps = live.playSlide(live.announcement) { placed += Self.videos(ps.slide, start: live.announceShownAt, clicks: []) }
         }
         let newHeld = placed.map(\.0)
-        for (m, b) in placed { _ = ElementPlayers.shared.retain(m, size: CGSize(width: b.w, height: b.h)) }
+        for (m, b, _, _) in placed { _ = ElementPlayers.shared.retain(m, size: CGSize(width: b.w, height: b.h)) }
         for m in held { ElementPlayers.shared.release(m) }
         held = newHeld
-        let s = r.width / canvasSize.width
-        let feeds: [FrameCompositor.PlacedFeed] = placed.compactMap { m, b in
-            ElementPlayers.shared.feed(m).map {
-                FrameCompositor.PlacedFeed(feed: $0, rect: CGRect(x: r.minX + b.x * s, y: r.minY + (canvasSize.height - b.y - b.h) * s,
-                                                                  width: b.w * s, height: b.h * s))
+        let feeds: [FrameCompositor.PlacedFeed] = placed.compactMap { m, b, design, opacity in
+            let at = FitDesign<EmptyView>.rect(design, in: words), k = at.width / design.width
+            let x = at.minX + b.x * k, y = at.minY + b.y * k, w = b.w * k, h = b.h * k
+            return ElementPlayers.shared.feed(m).map {
+                FrameCompositor.PlacedFeed(feed: $0, rect: CGRect(x: r.minX + x * scale, y: r.minY + (words.height - y - h) * scale,
+                                                                  width: w * scale, height: h * scale), opacity: opacity)
             }
         }
 
@@ -699,7 +790,7 @@ private final class OverlayRenderer {
         lastMediaKey = mediaKey
         lastUpperKey = upperKey
         c.setLayers(media: (mediaKey, mediaPicture, mediaCut ? .cut : screen?.mediaTransition ?? live.mediaTransitionNow),
-                    upper: (upperKey, .overlay(overlay, videos: feeds), upperCut ? .cut : upperTransition),
+                    upper: (upperKey, .overlay(overlay, videos: feeds, glass: glass), upperCut ? .cut : upperTransition),
                     shape: screen?.shape)
     }
 
@@ -726,14 +817,14 @@ private final class OverlayRenderer {
 
     /// Draws `content` (canvas sized) into a bitmap made and cleared here,
     /// never into one `ImageRenderer` keeps and reuses.
-    static func draw(_ content: AnyView, scale: CGFloat) -> CGImage? {
-        let w = Int((canvasSize.width * scale).rounded()), h = Int((canvasSize.height * scale).rounded())
+    static func draw(_ content: AnyView, canvas: CGSize = canvasSize, scale: CGFloat) -> CGImage? {
+        let w = Int((canvas.width * scale).rounded()), h = Int((canvas.height * scale).rounded())
         guard w > 0, h > 0,
               let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: FrameCompositor.sRGB,
                                   bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return nil }
         ctx.clear(CGRect(x: 0, y: 0, width: w, height: h))
-        let renderer = ImageRenderer(content: content.frame(width: canvasSize.width, height: canvasSize.height))
-        renderer.proposedSize = ProposedViewSize(canvasSize)
+        let renderer = ImageRenderer(content: content.frame(width: canvas.width, height: canvas.height))
+        renderer.proposedSize = ProposedViewSize(canvas)
         renderer.render { _, paint in
             ctx.scaleBy(x: scale, y: scale)
             paint(ctx)
@@ -741,10 +832,10 @@ private final class OverlayRenderer {
         return ctx.makeImage()
     }
 
-    private static func videos(_ slide: Slide) -> [(MediaRef, Box)] {
+    private static func videos(_ slide: Slide, start: Date, clicks: [Date]) -> [(MediaRef, Box, CGSize, Double)] {
         slide.elements.compactMap { e in
             guard e.kind == .media, let m = e.media, m.kind == .video else { return nil }
-            return (m, e.box)
+            return (m, e.box, slide.designSize, e.arrival.map { $0.pose(at: Date(), start: start, clicks: clicks, end: nil).opacity } ?? 1)
         }
     }
 }

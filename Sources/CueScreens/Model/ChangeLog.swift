@@ -27,22 +27,22 @@ struct ChangeEntry: Identifiable {
 
     static func partName(_ key: String) -> String {
         switch key {
-        case "macros", "macroCollections": "macros"
-        case "looks": "looks"
-        case "themes", "typeThemes": "themes"
-        case "playlists", "playlistFolders": "the service order"
-        case "timers": "timers"
-        case "messages": "messages"
-        case "props", "propCollections": "overlays"
-        case "stageLayouts": "stage layouts"
-        case "screens", "canvases": "screens"
-        case "audioPlaylists": "music playlists"
-        case "media", "mediaCollections", "mediaFolders": "media"
-        case "control", "mappings": "automation and control"
-        case "serviceTimes": "service times"
-        case "transition", "slideTransition", "mediaTransition": "transitions"
-        case "lowerThirds": "lower thirds"
-        default: "settings"
+        case "macros", "macroCollections": L10n.t("macros")
+        case "looks": L10n.t("looks")
+        case "themes", "typeThemes": L10n.t("themes")
+        case "playlists", "playlistFolders": L10n.t("the service order")
+        case "timers": L10n.t("timers")
+        case "messages": L10n.t("messages")
+        case "props", "propCollections": L10n.t("overlays")
+        case "stageLayouts": L10n.t("stage layouts")
+        case "screens", "canvases": L10n.t("screens")
+        case "audioPlaylists": L10n.t("music playlists")
+        case "media", "mediaCollections", "mediaFolders": L10n.t("media")
+        case "control", "mappings": L10n.t("automation and control")
+        case "serviceTimes": L10n.t("service times")
+        case "transition", "slideTransition", "mediaTransition": L10n.t("transitions")
+        case "lowerThirds": L10n.t("lower thirds")
+        default: L10n.t("settings")
         }
     }
 
@@ -51,12 +51,12 @@ struct ChangeEntry: Identifiable {
         let a = parts(old), b = parts(new)
         let keys = Set(a.keys).union(b.keys).filter { a[$0] != b[$0] }.subtracting(untouchable)
         let names = Array(Set(keys.map(partName))).sorted()
-        if names.isEmpty { return "Changed settings" }
-        if names.count == 1, names[0] == "macros" {
+        if names.isEmpty { return L10n.t("Changed settings") }
+        if names.count == 1, names[0] == partName("macros") {
             let was = Dictionary(old.macros.map { ($0.id, $0) }, uniquingKeysWith: { x, _ in x })
             let changed = new.macros.filter { was[$0.id] != $0 }
-            if changed.count == 1 { return was[changed[0].id] == nil ? "Added the \(changed[0].name) macro" : "Changed the \(changed[0].name) macro" }
+            if changed.count == 1 { return was[changed[0].id] == nil ? L10n.t("Added the \(changed[0].name) macro") : L10n.t("Changed the \(changed[0].name) macro") }
         }
-        return "Changed " + (names.count > 2 ? names.prefix(2).joined(separator: ", ") + " and more" : names.joined(separator: " and "))
+        return L10n.t("Changed ") + (names.count > 2 ? names.prefix(2).joined(separator: ", ") + L10n.t(" and more") : names.joined(separator: L10n.t(" and ")))
     }
 }

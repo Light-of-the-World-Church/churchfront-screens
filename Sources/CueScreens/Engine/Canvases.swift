@@ -52,6 +52,34 @@ extension Store {
     }
 }
 
+/// Ours: announcements that run on their own (the TV in the foyer).
+extension Store {
+    /// The look gives the announcements screens of their own, that show no slides. Then a song or a sermon on the other
+    /// screens, Clear All and the logo leave them running; Clear Announcements stops them.
+    @MainActor var announcementsApart: Bool {
+        let shown = show.screens.filter { $0.role != .stage }.map { currentLook.look(for: $0.id).layers }
+        let with = shown.filter { $0.contains(.announcements) }
+        return !with.isEmpty && !with.contains { $0.contains(.slide) }
+    }
+    /// The canvases of those screens that play their own media.
+    @MainActor var announcementCanvases: Set<UUID> {
+        Set(show.screens.filter { $0.role != .stage && currentLook.look(for: $0.id).layers.contains(.announcements) }.compactMap { canvas($0.canvasID) }
+            .filter { !$0.followsMain }.map(\.id))
+    }
+    /// A new look leaves those screens as they are now, and the news off the others. One a look doesn't name shows everything, so songs
+    /// would turn up in the foyer and the news on the wall.
+    @MainActor func newLook(_ name: String) -> Look {
+        var l = Look(name: name)
+        guard announcementsApart else { return l }
+        for s in show.screens where s.role != .stage {
+            var now = currentLook.look(for: s.id)
+            if !now.layers.contains(.announcements) { now = ScreenLook(); now.layers.remove(.announcements) }
+            l.screens[s.id] = now
+        }
+        return l
+    }
+}
+
 extension Live {
     nonisolated(unsafe) static var canvasReleaseGeneration = 0
     /// What a canvas shows now: its own media, else (when it follows) the main media layer.
@@ -187,7 +215,7 @@ struct CanvasPartView: View {
             NDILayerView()
         case .window:
             WindowLayerView()
-        case .audio:
+        case .audio, .web:
             EmptyView()
         }
     }

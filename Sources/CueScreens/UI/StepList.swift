@@ -8,24 +8,24 @@ import UniformTypeIdentifiers
 /// previews in Show mode.
 extension Action {
     @MainActor var stepTag: String {
-        if isLighting { return "Lights" }
+        if isLighting { return L10n.t("Lights") }
         switch self {
-        case .setLook: return "Look"
-        case .setStageLayout, .stageMessage, .hideStageMessage: return "Stage"
-        case .canvasMedia, .spanCanvas: return "Screens"
-        case .playMedia(let m): return m.kind == .audio ? "Audio" : "Media"
-        case .pauseMedia, .resumeMedia: return "Media"
-        case .playAudioPlaylist, .nextTrack, .stopAudio: return "Music"
-        case .startTimer, .stopTimer, .resetTimer: return "Timer"
-        case .toggleProp: return "Overlay"
-        case .showMessage, .hideMessage: return "Message"
-        case .clearAll, .clear, .clearToLogo: return "Clear"
-        case .wait: return "Wait"
-        case .macro: return "Macro"
-        case .next, .previous, .nextItem, .previousItem, .triggerSlide, .triggerPlaylistItem, .triggerGroup: return "Slides"
-        case .showMode: return "Mode"
+        case .setLook: return L10n.t("Look")
+        case .setStageLayout, .stageMessage, .hideStageMessage: return L10n.t("Stage")
+        case .canvasMedia, .spanCanvas: return L10n.t("Screens")
+        case .playMedia(let m): return m.kind == .audio ? L10n.t("Audio") : L10n.t("Media")
+        case .pauseMedia, .resumeMedia: return L10n.t("Media")
+        case .playAudioPlaylist, .nextTrack, .stopAudio: return L10n.t("Music")
+        case .startTimer, .stopTimer, .resetTimer, .startTimerFrom: return L10n.t("Timer")
+        case .toggleProp: return L10n.t("Overlay")
+        case .showMessage, .hideMessage: return L10n.t("Message")
+        case .clearAll, .clear, .clearToLogo: return L10n.t("Clear")
+        case .wait: return L10n.t("Wait")
+        case .macro: return L10n.t("Macro")
+        case .next, .previous, .nextItem, .previousItem, .triggerSlide, .triggerPlaylistItem, .triggerGroup: return L10n.t("Slides")
+        case .showMode: return L10n.t("Mode")
         case .sendMIDI: return "MIDI"
-        case .sendTCP, .sendUDP, .sendOSC, .sendRossTalk, .http: return "Send"
+        case .sendTCP, .sendUDP, .sendOSC, .sendRossTalk, .http: return L10n.t("Send")
         }
     }
 
@@ -40,33 +40,33 @@ extension Action {
 
     @MainActor var sentence: String {
         let s = Store.shared.show
-        func canvasName(_ id: UUID) -> String { s.canvases.first { $0.id == id }?.name ?? "A canvas" }
+        func canvasName(_ id: UUID) -> String { s.canvases.first { $0.id == id }?.name ?? L10n.t("A canvas") }
         switch self {
-        case .setLook(let id): return "Every screen to the \(s.looks.first { $0.id == id }?.name ?? "chosen") look"
+        case .setLook(let id): return L10n.t("Every screen to the \(s.looks.first { $0.id == id }?.name ?? L10n.t("chosen")) look")
         case .setStageLayout(let screen, let id):
-            let where_ = screen.flatMap { sid in s.screens.first { $0.id == sid }?.name } ?? "Stage"
-            return "\(where_) shows the \(s.stageLayouts.first { $0.id == id }?.name ?? "chosen") layout"
+            let where_ = screen.flatMap { sid in s.screens.first { $0.id == sid }?.name } ?? L10n.t("Stage")
+            return L10n.t("\(where_) shows the \(s.stageLayouts.first { $0.id == id }?.name ?? L10n.t("chosen")) layout")
         case .canvasMedia(let c, let m):
-            if let m { return "\(canvasName(c)) plays \(m.name)" + (m.loop ? ", looping" : "") }
-            return "\(canvasName(c)) goes back to the main media"
+            if let m { return L10n.t("\(canvasName(c)) plays \(m.name)") + (m.loop ? L10n.t(", looping") : "") }
+            return L10n.t("\(canvasName(c)) goes back to the main media")
         case .spanCanvas(let c, let on):
-            return on == false ? "\(canvasName(c)): each screen its own media" : "\(canvasName(c)): media across its screens"
-        case .playMedia(let m): return "Play \(m.name)" + (m.loop ? ", looping" : "")
-        case .playAudioPlaylist(let id): return "Play the \(s.audioPlaylists.first { $0.id == id }?.name ?? "chosen") music"
-        case .stopAudio: return "Fade out the music"
-        case .nextTrack: return "Skip to the next song in the music"
-        case .clear(let l): return "Clear the \(l.title.lowercased()) layer"
-        case .clearAll: return "Clear every layer"
-        case .clearToLogo: return "Clear to the logo"
-        case .wait(let t): return "Wait \(t == t.rounded() ? String(Int(t)) : String(format: "%.1f", t)) s"
-        case .stageMessage(let m): return "Stage message: \(m)"
+            return on == false ? L10n.t("\(canvasName(c)): each screen its own media") : L10n.t("\(canvasName(c)): media across its screens")
+        case .playMedia(let m): return L10n.t("Play \(m.name)") + (m.loop ? L10n.t(", looping") : "")
+        case .playAudioPlaylist(let id): return L10n.t("Play the \(s.audioPlaylists.first { $0.id == id }?.name ?? L10n.t("chosen")) music")
+        case .stopAudio: return L10n.t("Fade out the music")
+        case .nextTrack: return L10n.t("Skip to the next song in the music")
+        case .clear(let l): return L10n.t("Clear the \(L10n.t(l.title).lowercased()) layer")
+        case .clearAll: return L10n.t("Clear every layer")
+        case .clearToLogo: return L10n.t("Clear to the logo")
+        case .wait(let t): return L10n.t("Wait \(t == t.rounded() ? String(Int(t)) : String(format: "%.1f", t)) s")
+        case .stageMessage(let m): return L10n.t("Stage message: \(m)")
         case .triggerSlide(let pid, let i):
-            return "\(Store.shared.presentation(pid)?.name ?? "A presentation"), slide \(i + 1) goes up"
+            return L10n.t("\(Store.shared.presentation(pid)?.name ?? L10n.t("A presentation")), slide \(i + 1) goes up")
         case .triggerPlaylistItem(let pl, let item, let i):
             guard let list = Store.shared.playlist(pl), list.items.indices.contains(item) else { return named }
-            if case .presentation(let pid) = list.items[item].kind, let p = Store.shared.presentation(pid) { return "\(p.name), slide \(i + 1) goes up" }
+            if case .presentation(let pid) = list.items[item].kind, let p = Store.shared.presentation(pid) { return L10n.t("\(p.name), slide \(i + 1) goes up") }
             return named
-        case .triggerGroup(let g): return "Jump to \(g)"
+        case .triggerGroup(let g): return L10n.t("Jump to \(g)")
         default: return named
         }
     }
@@ -80,13 +80,13 @@ struct ByBadge: View {
             let ai = by == "ai"
             HStack(spacing: 4) {
                 Image(systemName: ai ? "sparkles" : "person.fill").font(.system(size: 9, weight: .semibold))
-                Text(ai ? "Set up by AI" : "Set up by you").font(Signal.sans(10, .bold)).tracking(0.6).textCase(.uppercase)
+                Text(ai ? L10n.t("Set up by AI") : L10n.t("Set up by you")).font(Signal.sans(10, .bold)).tracking(0.6).textCase(.uppercase)
             }
             .foregroundStyle(ai ? Signal.accent : Signal.inkMuted)
             .padding(.horizontal, 6).frame(height: 18)
             .background(RoundedRectangle(cornerRadius: Signal.rXS).fill(ai ? Signal.accentSoft : Signal.surfaceRaised))
-            .help(ai ? "Claude set these up through the Churchfront Screens connector. Change anything; it becomes yours."
-                     : "Someone at this Mac set these up")
+            .help(ai ? L10n.t("Claude set these up through the \(AppIdentity.name) connector. Change anything; it becomes yours.")
+                     : L10n.t("Someone at this Mac set these up"))
         }
     }
 }
@@ -95,7 +95,7 @@ struct ByBadge: View {
 struct StepTag: View {
     var action: Action
     var body: some View {
-        Text(action.stepTag.uppercased())
+        Text(L10n.t(action.stepTag).uppercased())
             .font(Signal.mono(9, .bold)).tracking(0.6)
             .foregroundStyle(CommandChip.tint(for: action))
             .frame(width: 58, height: 18)
@@ -110,7 +110,7 @@ struct StepTag: View {
 struct StepList: View {
     @Binding var actions: [Action]
     var numbered = true
-    var empty = "Nothing yet."
+    var empty = L10n.t("Nothing yet.")
     var excludeMacro: UUID? = nil
     @State private var editing: Int?
     @State private var dropTarget: Int?
@@ -118,7 +118,7 @@ struct StepList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if actions.isEmpty {
-                Text(empty).font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle)
+                Text(L10n.t(empty)).font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle)
                     .padding(10).frame(maxWidth: .infinity, alignment: .leading)
                     .overlay(RoundedRectangle(cornerRadius: Signal.rSM).stroke(Signal.line, style: StrokeStyle(lineWidth: 1, dash: [4])))
             }
@@ -139,21 +139,21 @@ struct StepList: View {
             Image(systemName: "line.3.horizontal").font(.system(size: 10)).foregroundStyle(Signal.inkSubtle)
                 .frame(width: 14, height: 24).contentShape(Rectangle())
                 .onDrag { NSItemProvider(object: "step:\(i)" as NSString) }
-                .help("Drag to change the order")
+                .help(L10n.t("Drag to change the order"))
             if numbered { Text("\(i + 1)").font(Signal.mono(11)).foregroundStyle(Signal.inkSubtle).frame(width: 16, alignment: .trailing) }
             StepTag(action: a)
             Button { editing = i } label: {
-                Text(a.sentence).font(Signal.sans(13)).foregroundStyle(Signal.ink).lineLimit(2)
+                Text(L10n.t(a.sentence)).font(Signal.sans(13)).foregroundStyle(Signal.ink).lineLimit(2)
                     .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("Change this step")
+            .help(L10n.t("Change this step"))
             .popover(isPresented: Binding(get: { editing == i }, set: { if !$0 { editing = nil } }), arrowEdge: .leading) {
                 VStack(alignment: .leading, spacing: 10) {
-                    HStack { StepTag(action: a); Text(a.sentence).font(Signal.sans(12, .semibold)).lineLimit(2) }
+                    HStack { StepTag(action: a); Text(L10n.t(a.sentence)).font(Signal.sans(12, .semibold)).lineLimit(2) }
                     ActionEditor(action: Binding(get: { actions[safe: i] ?? .next }, set: { if actions.indices.contains(i) { actions[i] = $0 } }))
                     if case .macro(let id) = a {
-                        Button("Edit the \(Store.shared.show.macros.first { $0.id == id }?.name ?? "") macro") {
+                        Button(L10n.t("Edit the \(Store.shared.show.macros.first { $0.id == id }?.name ?? "") macro")) {
                             editing = nil
                             UIState.shared.macroToEdit = id
                             UIState.shared.editTab = .macros
@@ -164,7 +164,7 @@ struct StepList: View {
             }
             Button { actions.remove(at: i) } label: { Image(systemName: "xmark").font(.system(size: 9, weight: .bold)) }
                 .buttonStyle(.plain).foregroundStyle(Signal.inkSubtle).frame(width: 20, height: 20)
-                .help("Remove this step")
+                .help(L10n.t("Remove this step"))
         }
         .padding(.vertical, 5)
         .overlay(alignment: .bottom) { Rectangle().fill(Signal.line).frame(height: 1) }
@@ -194,55 +194,56 @@ struct AddStepMenu: View {
     var body: some View {
         let s = store.show
         Menu {
-            if !s.looks.isEmpty { Section("Look") { ForEach(s.looks) { l in Button("Every screen to \(l.name)") { add(.setLook(l.id)) } } } }
+            if !s.looks.isEmpty { Section(L10n.t("Look")) { ForEach(s.looks) { l in Button(L10n.t("Every screen to \(l.name)")) { add(.setLook(l.id)) } } } }
             let lights = s.macros.filter { $0.name.lowercased().hasPrefix("lights") && $0.id != excludeMacro }
-            if !lights.isEmpty { Menu("Lights") { ForEach(lights) { m in Button(m.name) { add(.macro(m.id)) } } } }
+            if !lights.isEmpty { Menu(L10n.t("Lights")) { ForEach(lights) { m in Button(m.name) { add(.macro(m.id)) } } } }
             if !s.canvases.isEmpty || !s.media.isEmpty {
-                Menu("Screens and media") {
+                Menu(L10n.t("Screens and media")) {
                     ForEach(s.canvases) { c in
-                        Menu("\(c.name) plays…") {
-                            ForEach(s.media) { m in Button(m.name) { var r = m; if r.kind == .video { r.loop = true }; add(.canvasMedia(canvas: c.id, media: r)) } }
+                        Button(L10n.t("\(c.name) plays…")) {
+                            MediaChooser.open(MediaChooser.shown) { m in var r = m; if r.kind == .video { r.loop = true }; add(.canvasMedia(canvas: c.id, media: r)) }
                         }
-                        Button("\(c.name) back to the main media") { add(.canvasMedia(canvas: c.id, media: nil)) }
+                        Button(L10n.t("\(c.name) back to the main media")) { add(.canvasMedia(canvas: c.id, media: nil)) }
                     }
-                    if !s.media.isEmpty { Menu("Every screen plays…") { ForEach(s.media) { m in Button(m.name) { add(.playMedia(m)) } } } }
+                    if !s.media.isEmpty { Button(L10n.t("Every screen plays…")) { MediaChooser.open(MediaChooser.any) { add(.playMedia($0)) } } }
                 }
             }
-            if !s.stageLayouts.isEmpty { Menu("Stage") { ForEach(s.stageLayouts) { l in Button("Stage shows \(l.name)") { add(.setStageLayout(screen: nil, layout: l.id)) } } } }
-            Menu("Music") {
-                ForEach(s.audioPlaylists) { p in Button("Play \(p.name)") { add(.playAudioPlaylist(p.id)) } }
-                Button("Fade out the music") { add(.stopAudio) }
-                Button("Next song") { add(.nextTrack) }
+            if !s.stageLayouts.isEmpty { Menu(L10n.t("Stage")) { ForEach(s.stageLayouts) { l in Button(L10n.t("Stage shows \(l.name)")) { add(.setStageLayout(screen: nil, layout: l.id)) } } } }
+            Menu(L10n.t("Music")) {
+                ForEach(s.audioPlaylists) { p in Button(L10n.t("Play \(p.name)")) { add(.playAudioPlaylist(p.id)) } }
+                Button(L10n.t("Fade out the music")) { add(.stopAudio) }
+                Button(L10n.t("Next song")) { add(.nextTrack) }
             }
             if !s.timers.isEmpty {
-                Menu("Timer") { ForEach(s.timers) { t in
-                    Button("Start \(t.name)") { add(.startTimer(t.id)) }
-                    Button("Reset \(t.name)") { add(.resetTimer(t.id)) }
-                    Button("Stop \(t.name)") { add(.stopTimer(t.id)) }
+                Menu(L10n.t("Timer")) { ForEach(s.timers) { t in
+                    Button(L10n.t("Start \(t.name)")) { add(.startTimer(t.id)) }
+                    if t.kind == .countdown { Button(L10n.t("Start \(t.name) from a time")) { add(.startTimerFrom(t.id, t.duration)) } }
+                    Button(L10n.t("Reset \(t.name)")) { add(.resetTimer(t.id)) }
+                    Button(L10n.t("Stop \(t.name)")) { add(.stopTimer(t.id)) }
                 } }
             }
             if !s.props.isEmpty || !s.messages.isEmpty {
-                Menu("Overlay or message") {
-                    ForEach(s.props) { p in Button("Overlay \(p.name)") { add(.toggleProp(p.id)) } }
-                    ForEach(s.messages) { m in Button("Message \(m.name)") { add(.showMessage(m.id, [:])) } }
-                    Button("Hide the message") { add(.hideMessage) }
+                Menu(L10n.t("Overlay or message")) {
+                    ForEach(s.props) { p in Button(L10n.t("Overlay \(p.name)")) { add(.toggleProp(p.id)) } }
+                    ForEach(s.messages) { m in Button(L10n.t("Message \(m.name)")) { add(.showMessage(m.id, [:])) } }
+                    Button(L10n.t("Hide the message")) { add(.hideMessage) }
                 }
             }
-            Menu("Clear") {
-                Button("Clear every layer") { add(.clearAll) }
-                Button("Clear to the logo") { add(.clearToLogo) }
-                ForEach(Layer.allCases) { l in Button("Clear the \(l.title.lowercased()) layer") { add(.clear(l)) } }
+            Menu(L10n.t("Clear")) {
+                Button(L10n.t("Clear every layer")) { add(.clearAll) }
+                Button(L10n.t("Clear to the logo")) { add(.clearToLogo) }
+                ForEach(Layer.allCases) { l in Button(L10n.t("Clear the \(L10n.t(l.title).lowercased()) layer")) { add(.clear(l)) } }
             }
-            Button("Wait 1 second") { add(.wait(1)) }
+            Button(L10n.t("Wait 1 second")) { add(.wait(1)) }
             let others = s.macros.filter { !$0.name.lowercased().hasPrefix("lights") && $0.id != excludeMacro }
-            if !others.isEmpty { Menu("Run a macro") { ForEach(others) { m in Button(m.name) { add(.macro(m.id)) } } } }
+            if !others.isEmpty { Menu(L10n.t("Run a macro")) { ForEach(others) { m in Button(m.name) { add(.macro(m.id)) } } } }
             Divider()
             AddActionMenu(add: add)
         } label: {
-            Label("Add a step", systemImage: "plus").font(Signal.sans(12, .semibold))
+            Label(L10n.t("Add a step"), systemImage: "plus").font(Signal.sans(12, .semibold))
         }
         .menuStyle(.button).fixedSize()
-        .help("Add something that happens here, by kind")
+        .help(L10n.t("Add something that happens here, by kind"))
     }
 }
 
@@ -257,20 +258,20 @@ struct StepsPreview: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Text(title.uppercased()).font(Signal.sans(11, .bold)).tracking(1.2).foregroundStyle(Signal.accent).lineLimit(1)
+                Text(L10n.t(title).uppercased()).font(Signal.sans(11, .bold)).tracking(1.2).foregroundStyle(Signal.accent).lineLimit(1)
                 Spacer(minLength: 8)
                 ByBadge(by: by)
             }
-            if actions.isEmpty { Text("Nothing extra happens.").font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle) }
+            if actions.isEmpty { Text(L10n.t("Nothing extra happens.")).font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle) }
             ForEach(Array(actions.prefix(10).enumerated()), id: \.offset) { i, a in
                 HStack(spacing: 8) {
                     Text("\(i + 1)").font(Signal.mono(10)).foregroundStyle(Signal.inkSubtle).frame(width: 14, alignment: .trailing)
                     StepTag(action: a)
-                    Text(a.sentence).font(Signal.sans(12)).foregroundStyle(Signal.ink).lineLimit(2)
+                    Text(L10n.t(a.sentence)).font(Signal.sans(12)).foregroundStyle(Signal.ink).lineLimit(2)
                     Spacer(minLength: 0)
                 }
             }
-            if actions.count > 10 { Text("and \(actions.count - 10) more").font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle) }
+            if actions.count > 10 { Text(L10n.t("and \(actions.count - 10) more")).font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle) }
         }
         .padding(12).frame(width: 340, alignment: .leading)
         .background(Signal.surfaceRaised)

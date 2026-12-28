@@ -5,9 +5,42 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 
 ## Unreleased
 
+### Added
+- "Modify flow", a button next to a song's arrangement in the slide grid, opens the arrangement builder in one
+  click, without opening the settings row first.
+- Pictures dropped together become slides, one each in name order, fitted to the screen: on a slide they go after it,
+  below the slides they go at the end, on a playlist header or placeholder they become a presentation there. One
+  picture on a slide is still that slide's background.
+- Media: select several items (Select, Select all, Command A, Command-click or Shift-click) and drag them together onto a
+  presentation, a slide, a folder or a collection.
+- Media: files dropped on a folder, at any depth, are copied into it. Nothing in the folder is replaced.
+- A playlist can have a background: a picture or video behind every slide that has none of its own. Choose it under the
+  playlist's name, drop one there, or right-click it in Media. A song's own background still runs through the song, a
+  slide with a picture or video placed on it has nothing behind it, and what is played or cleared by hand during an
+  item stays until the next one. Claude sets it with `background` in `create_playlist` and `update_playlist`.
+
 ### Fixed
+- Several files dropped on one slide no longer replace each other.
 - Claude no longer opens the app by starting up or beginning a new chat. The connector (0.2.2) lists its tools from
   the open app, the copy saved last time, or a copy packaged with it; only using a tool opens the app.
+### Added
+- Language: the app's labels and help text can be German. Settings, General, Language picks English, Deutsch or
+  the macOS language. Text comes from `Resources/Locales/<code>.json`, keyed by the English text, so another language is
+  one more file.
+### Changed
+- Share the application name across the operator window, remote, connector and output labels.
+### Fixed
+- Two stage screens with the same name no longer crash the app when the assistant reads what's live.
+### Fixed
+- A countdown timer set to a huge number of minutes no longer crashes the app when its time is shown.
+### Fixed
+- The assistant can add a macro, overlay or other object with its own id written in lower case. It was refused with
+  "it doesn't fit the stored shape", and an id already taken got that message instead of saying the id exists.
+### Fixed
+- The web remote's refusals of cross-site requests answer "403 Forbidden" instead of "403 Error".
+- Media, a macro or a song section let go of over the desktop no longer leaves a "Churchfront Screens command" file there.
+### Fixed
+- Prevent a crash when deleting an item from the stage layout editor.
 
 ## 0.2.0 - 2026-12-01
 

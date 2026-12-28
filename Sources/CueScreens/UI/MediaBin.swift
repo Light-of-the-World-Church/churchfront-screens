@@ -24,14 +24,14 @@ struct BrowserModeSwitch: View {
             ForEach(UIState.Bottom.visible, id: \.self) { b in
                 let on = ui.bottom == b
                 Button { ui.bottom = b } label: {
-                    Text(b.rawValue).font(Signal.sans(12, on ? .semibold : .regular))
+                    Text(L10n.t(b.rawValue)).font(Signal.sans(12, on ? .semibold : .regular))
                         .foregroundStyle(on ? Signal.ink : Signal.inkMuted)
                         .padding(.horizontal, 10).frame(height: 24)
                         .background(RoundedRectangle(cornerRadius: Signal.rSM).fill(on ? Signal.surfaceRaised : .clear))
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help("Browse \(b.rawValue.lowercased())")
+                .help(L10n.t("Browse \(b.rawValue.lowercased())"))
             }
         }
     }
@@ -49,7 +49,7 @@ struct BrowserRow: View {
         HStack(spacing: 7) {
             Image(systemName: icon).font(.system(size: 11)).frame(width: 15)
                 .foregroundStyle(selected ? Signal.accent : Signal.inkMuted)
-            Text(title).font(Signal.sans(12, selected ? .semibold : .regular)).lineLimit(1)
+            Text(L10n.t(title)).font(Signal.sans(12, selected ? .semibold : .regular)).lineLimit(1)
                 .foregroundStyle(selected ? Signal.ink : Signal.inkMuted)
             if live { Circle().fill(Signal.program).frame(width: 6, height: 6) }
             Spacer(minLength: 0)
@@ -87,6 +87,9 @@ struct FolderTreeRows: View {
     @Binding var selection: String?
     @Binding var expanded: Set<String>
     var onUnlink: (() -> Void)? = nil
+    /// Files dropped on a row, to copy into that folder.
+    var onDrop: ((String, [DroppedItem]) -> Void)? = nil
+    @State private var targeted = false
     var library = MediaLibrary.shared
 
     var body: some View {
@@ -102,18 +105,24 @@ struct FolderTreeRows: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help(open ? "Hide the folders inside" : "Show the folders inside")
+                .help(open ? L10n.t("Hide the folders inside") : L10n.t("Show the folders inside"))
                 .padding(.leading, CGFloat(depth) * 12)
                 BrowserRow(icon: open ? "folder.fill" : "folder", title: title, selected: selection == path)
                     .onTapGesture { selection = path; library.refresh(path) }
             }
+            .background(RoundedRectangle(cornerRadius: Signal.rSM).fill(targeted ? Signal.accentSoft : .clear))
+            .onDrop(of: onDrop == nil ? [] : DroppedItem.types, isTargeted: $targeted) { providers in
+                guard let onDrop, !providers.isEmpty else { return false }
+                DroppedItem.read(providers) { onDrop(path, $0) }
+                return true
+            }
             .contextMenu {
-                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
-                Button("Reload") { library.refresh(path) }
-                if let onUnlink { Divider(); Button("Remove from the sidebar", action: onUnlink) }
+                Button(L10n.t("Show in Finder")) { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
+                Button(L10n.t("Reload")) { library.refresh(path) }
+                if let onUnlink { Divider(); Button(L10n.t("Remove from the sidebar"), action: onUnlink) }
             }
             ForEach(sub, id: \.self) { p in
-                FolderTreeRows(path: p, title: (p as NSString).lastPathComponent, depth: depth + 1, selection: $selection, expanded: $expanded)
+                FolderTreeRows(path: p, title: (p as NSString).lastPathComponent, depth: depth + 1, selection: $selection, expanded: $expanded, onDrop: onDrop)
             }
         }
     }
@@ -128,11 +137,41 @@ func askForName(_ title: String, _ text: String, _ value: String) -> String? {
     let f = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
     f.stringValue = value
     a.accessoryView = f
-    a.addButton(withTitle: "OK"); a.addButton(withTitle: "Cancel")
+    a.addButton(withTitle: L10n.t("OK")); a.addButton(withTitle: L10n.t("Cancel"))
     a.window.initialFirstResponder = f
     guard a.runModal() == .alertFirstButtonReturn else { return nil }
     let v = f.stringValue.trimmingCharacters(in: .whitespaces)
     return v.isEmpty ? nil : v
+}
+
+/// A folder among what's in another one, taking dropped files.
+private struct FolderTarget: ViewModifier {
+    var path: String
+    @Binding var over: Bool
+    var take: ([DroppedItem]) -> Void
+    init(path: String, over: Binding<Bool>, take: @escaping ([DroppedItem]) -> Void) { self.path = path; _over = over; self.take = take }
+    func body(content: Content) -> some View {
+        content
+            .background(RoundedRectangle(cornerRadius: 4).fill(over ? Signal.accentSoft : .clear).padding(-3))
+            .onDrop(of: DroppedItem.types, isTargeted: $over) { providers in
+                DroppedItem.read(providers, then: take)
+                return !providers.isEmpty
+            }
+    }
+}
+
+/// Marks where the media browser is in its window, so Select All can tell whether the pointer is over it.
+private struct SelectAllSpot: NSViewRepresentable {
+    var action: () -> Void
+    func makeNSView(context: Context) -> NSView { NSView() }
+    func updateNSView(_ v: NSView, context: Context) {
+        let action = action
+        EditorHooks.shared.selectAllMedia = { [weak v] window, point in
+            guard let v, v.window === window, v.bounds.contains(v.convert(point, from: nil)) else { return false }
+            action()
+            return true
+        }
+    }
 }
 
 /// Media: where it is on the left, what's there on the right.
@@ -150,6 +189,10 @@ struct MediaPane: View {
     @State private var search = ""
     @State private var expanded: Set<String> = []
     @State private var targeted = false
+    @State private var targetedPlace: String?          // the collection or folder tile files hover over
+    @State private var selecting = false
+    @State private var picked: Set<UUID> = []
+    @State private var pickedLast: UUID?
     @State private var editing: UUID?
     @State private var pickingWindow = false
     @State private var viewOptions = false
@@ -162,6 +205,7 @@ struct MediaPane: View {
         return .bin
     }
     private func select(_ s: Source) {
+        if s != source { stopSelecting() }
         switch s {
         case .bin: sourceKey = "bin"
         case .inputs: sourceKey = "inputs"
@@ -184,8 +228,21 @@ struct MediaPane: View {
                 content
             }
             .background(targeted ? Signal.accentSoft.opacity(0.3) : .clear)
-            .dropDestination(for: URL.self) { urls, _ in add(urls) } isTargeted: { targeted = $0 }
+            .onDrop(of: DroppedItem.types, isTargeted: $targeted) { providers in
+                DroppedItem.read(providers) { items in
+                    // Into the folder or collection showing, else the bin. What is dragged from here is here already.
+                    if case .folder(let p) = source { copy(items, into: p) }
+                    else {
+                        let (media, files) = DroppedItem.split(items)
+                        if case .collection(let id) = source, !media.isEmpty { addTo(id, media) }
+                        if !files.isEmpty { add(files) }
+                    }
+                }
+                return !providers.isEmpty
+            }
         }
+        // Edit > Select All (Command A) means this while the pointer is over it.
+        .background(SelectAllSpot(action: selectAll))
         .sheet(item: Binding(get: { editing.map(EditID.init) }, set: { editing = $0?.id })) { e in
             if let i = store.show.media.firstIndex(where: { $0.id == e.id }) {
                 MediaEditorSheet(media: Binding(get: { store.show.media.indices.contains(i) ? store.show.media[i] : MediaRef(path: "", kind: .image) },
@@ -214,33 +271,37 @@ struct MediaPane: View {
     private var sidebar: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 1) {
-                BrowserCaption(title: "Library")
-                BrowserRow(icon: "photo.on.rectangle", title: "Media bin", selected: source == .bin,
-                           count: store.show.media.filter { $0.kind != .audio }.count)
+                BrowserCaption(title: L10n.t("Library"))
+                BrowserRow(icon: "photo.on.rectangle", title: L10n.t("Media bin"), selected: source == .bin,
+                           count: store.show.media.filter { $0.kind != .audio && $0.kind != .web }.count)
                     .onTapGesture { select(.bin) }
-                BrowserRow(icon: "video", title: "Cameras and inputs", selected: source == .inputs)
+                BrowserRow(icon: "video", title: L10n.t("Cameras and inputs"), selected: source == .inputs)
                     .onTapGesture { select(.inputs) }
-                BrowserCaption(title: "Collections", action: { newCollection() }, actionHelp: "New collection")
+                BrowserCaption(title: L10n.t("Collections"), action: { newCollection() }, actionHelp: L10n.t("New collection"))
                 ForEach(store.show.mediaCollections) { c in
                     BrowserRow(icon: "square.stack", title: c.name, selected: source == .collection(c.id), count: c.items.count)
                         .onTapGesture { select(.collection(c.id)) }
-                        .dropDestination(for: URL.self) { urls, _ in addTo(c.id, urls) }
+                        .background(RoundedRectangle(cornerRadius: Signal.rSM).fill(targetedPlace == c.id.uuidString ? Signal.accentSoft : .clear))
+                        .onDrop(of: DroppedItem.types, isTargeted: over(c.id.uuidString)) { providers in
+                            DroppedItem.read(providers) { collect($0, in: c.id) }
+                            return !providers.isEmpty
+                        }
                         .contextMenu {
-                            Button("Rename…") { rename(c.id) }
-                            Button("Delete collection", role: .destructive) {
+                            Button(L10n.t("Rename…")) { rename(c.id) }
+                            Button(L10n.t("Delete collection"), role: .destructive) {
                                 store.editShow { $0.mediaCollections.removeAll { $0.id == c.id } }
                                 if source == .collection(c.id) { select(.bin) }
                             }
                         }
                 }
-                BrowserCaption(title: "Folders", action: linkFolder, actionHelp: "Show a folder here")
+                BrowserCaption(title: L10n.t("Folders"), action: linkFolder, actionHelp: L10n.t("Show a folder here"))
                 if store.show.mediaFolders.isEmpty {
-                    Text("Show a folder like Computer Graphics Media here").font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).padding(.horizontal, 10)
+                    Text(L10n.t("Show a folder like Computer Graphics Media here")).font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).padding(.horizontal, 10)
                 }
                 ForEach(store.show.mediaFolders) { f in
                     FolderTreeRows(path: f.path, title: f.name, depth: 0, selection: folderSelection, expanded: $expanded, onUnlink: {
                         store.editShow { $0.mediaFolders.removeAll { $0.id == f.id } }
-                    })
+                    }, onDrop: { path, items in copy(items, into: path) })
                 }
             }
             .padding(.horizontal, 6).padding(.bottom, 10)
@@ -250,17 +311,30 @@ struct MediaPane: View {
 
     // MARK: Top bar
 
+    private func barButton(_ title: String, _ help: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) { Text(L10n.t(title)).font(Signal.sans(12, .semibold)).foregroundStyle(Signal.accent).contentShape(Rectangle()) }
+            .buttonStyle(.plain).fixedSize().help(help)
+    }
+
     private var topBar: some View {
         HStack(spacing: 10) {
             breadcrumb.layoutPriority(1)
             Spacer(minLength: 8)
+            if selecting {
+                Text(L10n.t("\(shownPicks.count) selected")).font(Signal.sans(12)).foregroundStyle(Signal.inkMuted)
+                barButton(L10n.t("Select all"), L10n.t("Select everything here (Command A with the pointer over Media)")) { selectAll() }
+                barButton(L10n.t("Done"), L10n.t("Stop selecting; a click plays again")) { stopSelecting() }
+            } else if source != .inputs, !items.isEmpty {
+                barButton(L10n.t("Select"), L10n.t("Pick several to drag together (or Command-click them)")) { selecting = true }
+                barButton(L10n.t("Select all"), L10n.t("Select everything here to drag together (Command A with the pointer over Media)")) { selectAll() }
+            }
             if let a = live.audio {
                 Label(a.name, systemImage: "speaker.wave.2.fill").font(Signal.sans(11)).foregroundStyle(Signal.accent).lineLimit(1)
                     .frame(maxWidth: 160)
             }
             HStack(spacing: 4) {
                 Image(systemName: "magnifyingglass").font(.system(size: 10)).foregroundStyle(Signal.inkSubtle)
-                TextField("Search", text: $search).textFieldStyle(.plain).font(Signal.sans(12)).frame(minWidth: 70, maxWidth: 140)
+                TextField(L10n.t("Search"), text: $search).textFieldStyle(.plain).font(Signal.sans(12)).frame(minWidth: 70, maxWidth: 140)
             }
             .padding(.horizontal, 8).frame(height: 24)
             .background(RoundedRectangle(cornerRadius: Signal.rSM).fill(Signal.surfaceRaised))
@@ -268,28 +342,28 @@ struct MediaPane: View {
                 Image(systemName: "slider.horizontal.3").font(.system(size: 12))
                     .foregroundStyle(kind == .all ? Signal.inkMuted : Signal.accent)
             }
-            .buttonStyle(.plain).help("Show videos or images, thumbnail size, list")
+            .buttonStyle(.plain).help(L10n.t("Show videos or images, thumbnail size, list"))
             .popover(isPresented: $viewOptions, arrowEdge: .bottom) {
                 VStack(alignment: .leading, spacing: 10) {
-                    Picker("Show", selection: $kind) { ForEach(Kind.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
+                    Picker(L10n.t("Show"), selection: $kind) { ForEach(Kind.allCases, id: \.self) { Text(L10n.t($0.rawValue)).tag($0) } }
                         .pickerStyle(.segmented)
-                    Picker("As", selection: $asList) { Text("Thumbnails").tag(false); Text("List").tag(true) }
+                    Picker(L10n.t("As"), selection: $asList) { Text(L10n.t("Thumbnails")).tag(false); Text(L10n.t("List")).tag(true) }
                         .pickerStyle(.segmented)
                     if !asList {
-                        HStack { Text("Size"); Slider(value: $tileWidth, in: 100...240) }
+                        HStack { Text(L10n.t("Size")); Slider(value: $tileWidth, in: 100...240) }
                     }
                 }
                 .font(Signal.sans(12)).padding(12).frame(width: 240)
             }
             Menu {
-                Button("Add files…") { pick() }
-                Button("App window…") { pickingWindow = true }
+                Button(L10n.t("Add files…")) { pick() }
+                Button(L10n.t("App window…")) { pickingWindow = true }
                 Divider()
-                Button("New collection") { newCollection() }
-                Button("Show a folder here…") { linkFolder() }
+                Button(L10n.t("New collection")) { newCollection() }
+                Button(L10n.t("Show a folder here…")) { linkFolder() }
             } label: { Image(systemName: "plus").font(.system(size: 12, weight: .semibold)) }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-            .help("Add media files or an app window, make a collection, or show a folder here")
+            .help(L10n.t("Add media files or an app window, make a collection, or show a folder here"))
         }
         .padding(.horizontal, 12).frame(height: 36)
         .background(Signal.surfaceHeader)
@@ -297,9 +371,9 @@ struct MediaPane: View {
 
     @ViewBuilder private var breadcrumb: some View {
         switch source {
-        case .bin: Text("Media bin").font(Signal.sans(12, .semibold))
-        case .inputs: Text("Cameras and inputs").font(Signal.sans(12, .semibold))
-        case .collection(let id): Text(store.show.mediaCollections.first { $0.id == id }?.name ?? "Collection").font(Signal.sans(12, .semibold))
+        case .bin: Text(L10n.t("Media bin")).font(Signal.sans(12, .semibold))
+        case .inputs: Text(L10n.t("Cameras and inputs")).font(Signal.sans(12, .semibold))
+        case .collection(let id): Text(store.show.mediaCollections.first { $0.id == id }?.name ?? L10n.t("Collection")).font(Signal.sans(12, .semibold))
         case .folder(let p):
             let root = store.show.mediaFolders.first { p.hasPrefix($0.path) }
             let parts = crumbs(p, root: root)
@@ -333,11 +407,12 @@ struct MediaPane: View {
     private var items: [MediaRef] {
         var list: [MediaRef]
         switch source {
-        case .bin: list = store.show.media.filter { $0.kind != .audio }
+        case .bin: list = store.show.media.filter { $0.kind != .audio && $0.kind != .web }
         case .inputs: list = cameras
         case .collection(let id):
             let ids = store.show.mediaCollections.first { $0.id == id }?.items ?? []
-            list = ids.compactMap { i in store.show.media.first { $0.id == i } }
+            let by = Dictionary(store.show.media.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            list = ids.compactMap { by[$0] }
         case .folder(let p): list = library.listing(p).files.filter { $0.kind != .audio }
         }
         switch kind {
@@ -373,12 +448,12 @@ struct MediaPane: View {
     }
 
     private var emptyText: String {
-        if !search.isEmpty { return "Nothing called \"\(search)\" here" }
+        if !search.isEmpty { return L10n.t("Nothing called \"\(search)\" here") }
         switch source {
-        case .bin: return "Drop images and videos here, or show a folder from this Mac on the left"
-        case .inputs: return "No cameras, capture cards or NDI sources found"
-        case .collection: return "Drag media from the bin or a folder onto this collection"
-        case .folder: return "No images or videos in this folder"
+        case .bin: return L10n.t("Drop images and videos here, or show a folder from this Mac on the left")
+        case .inputs: return L10n.t("No cameras, capture cards or NDI sources found")
+        case .collection: return L10n.t("Drag media from the bin or a folder onto this collection")
+        case .folder: return L10n.t("No images or videos in this folder")
         }
     }
 
@@ -416,9 +491,10 @@ struct MediaPane: View {
             Text(m.name).font(Signal.sans(11)).lineLimit(1).frame(width: tileWidth, alignment: .leading)
                 .foregroundStyle(isLive(m) ? Signal.ink : Signal.inkMuted)
         }
+        .overlay(alignment: .topTrailing) { if selecting { tick(m).padding(6) } }
         .contentShape(Rectangle())
-        .onTapGesture { live.perform(.playMedia(m)) }
-        .slideCommand(SlideCommand(title: m.name, media: m))
+        .onTapGesture { click(m) }
+        .draggable(dragged(m)) { dragChip(m) }
         .contextMenu { menu(m) }
         .help(m.path)
     }
@@ -432,9 +508,10 @@ struct MediaPane: View {
             .frame(width: tileWidth, height: tileWidth * 9 / 16)
             Text((d as NSString).lastPathComponent).font(Signal.sans(11, .semibold)).lineLimit(1).frame(width: tileWidth, alignment: .leading)
         }
+        .modifier(FolderTarget(path: d, over: over(d)) { copy($0, into: d) })
         .contentShape(Rectangle())
         .onTapGesture { open(d) }
-        .help("Open \((d as NSString).lastPathComponent)")
+        .help(L10n.t("Open \((d as NSString).lastPathComponent)"))
     }
 
     private func open(_ d: String) {
@@ -450,13 +527,15 @@ struct MediaPane: View {
             Spacer()
         }
         .padding(.horizontal, 12).frame(height: 32)
+        .modifier(FolderTarget(path: d, over: over(d)) { copy($0, into: d) })
         .contentShape(Rectangle())
         .onTapGesture { open(d) }
-        .help("Open \((d as NSString).lastPathComponent)")
+        .help(L10n.t("Open \((d as NSString).lastPathComponent)"))
     }
 
     private func listRow(_ m: MediaRef) -> some View {
         HStack(spacing: 10) {
+            if selecting { tick(m) }
             ZStack {
                 Color.black
                 if let img = picture(m) { Image(nsImage: img).resizable().aspectRatio(contentMode: .fill) }
@@ -466,7 +545,7 @@ struct MediaPane: View {
             .overlay(RoundedRectangle(cornerRadius: 3).stroke(isLive(m) ? Signal.program : .clear, lineWidth: 2))
             Text(m.name).font(Signal.sans(12, isLive(m) ? .semibold : .regular)).lineLimit(1)
             Spacer(minLength: 8)
-            Text(m.kind.rawValue.capitalized).font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).frame(width: 60, alignment: .leading)
+            Text(L10n.t(m.kind.rawValue).capitalized).font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).frame(width: 60, alignment: .leading)
             Text(library.duration(m).map(MediaLibrary.time) ?? "").font(Signal.mono(11)).foregroundStyle(Signal.inkSubtle).frame(width: 56, alignment: .trailing)
             HStack(spacing: 4) {
                 if m.loop && m.kind == .video { Image(systemName: "repeat") }
@@ -477,10 +556,65 @@ struct MediaPane: View {
         .padding(.horizontal, 12).frame(height: 36)
         .background(isLive(m) ? Signal.accentSoft.opacity(0.5) : .clear)
         .contentShape(Rectangle())
-        .onTapGesture { live.perform(.playMedia(m)) }
-        .slideCommand(SlideCommand(title: m.name, media: m))
+        .onTapGesture { click(m) }
+        .draggable(dragged(m)) { dragChip(m) }
         .contextMenu { menu(m) }
-        .help("Click to play. Drag onto a slide to play it with that slide.")
+        .help(L10n.t("Click to play. Drag onto a slide to play it with that slide. Command-click to select several."))
+    }
+
+    // MARK: Selecting several
+
+    /// The picked items showing now, in the order shown: what a drag or the menu takes.
+    private var shownPicks: [MediaRef] { items.filter { picked.contains($0.id) } }
+
+    private func selectAll() {
+        guard source != .inputs, !items.isEmpty else { return }
+        selecting = true
+        picked = Set(items.map(\.id))
+    }
+
+    private func stopSelecting() { selecting = false; picked = []; pickedLast = nil }
+
+    /// A click plays, unless several are being selected: Command or Shift starts that, as in Finder.
+    private func click(_ m: MediaRef) {
+        let keys = NSEvent.modifierFlags
+        guard selecting || keys.contains(.command) || keys.contains(.shift), source != .inputs else { live.perform(.playMedia(m)); return }
+        selecting = true
+        picked = Self.pick(m.id, from: items.map(\.id), picked: picked, last: pickedLast, range: keys.contains(.shift))
+        pickedLast = m.id
+    }
+
+    /// The selection after a click: that one added or taken out, or everything from the last one clicked to this one.
+    static func pick(_ id: UUID, from shown: [UUID], picked: Set<UUID>, last: UUID?, range: Bool) -> Set<UUID> {
+        if range, let last, let a = shown.firstIndex(of: last), let b = shown.firstIndex(of: id) {
+            return picked.union(shown[min(a, b)...max(a, b)])
+        }
+        return picked.symmetricDifference([id])
+    }
+
+    private func tick(_ m: MediaRef) -> some View {
+        let on = picked.contains(m.id)
+        return Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.system(size: 16, weight: .semibold))
+            .symbolRenderingMode(.palette).foregroundStyle(on ? AnyShapeStyle(.black) : AnyShapeStyle(.white.opacity(0.8)), Signal.accent)
+            .shadow(color: .black.opacity(0.6), radius: 2)
+    }
+
+    /// Dragging a selected item drags them all; any other goes alone.
+    private func together(_ m: MediaRef) -> [MediaRef] { picked.contains(m.id) && selecting ? shownPicks : [m] }
+
+    private func dragged(_ m: MediaRef) -> SlideCommand {
+        let all = together(m)
+        SlideCommand.dragging = all.count
+        return SlideCommand(title: all.count > 1 ? L10n.t("\(all.count) items") : m.name, media: all.first ?? m, more: Array(all.dropFirst()))
+    }
+
+    private func dragChip(_ m: MediaRef) -> some View {
+        let n = together(m).count
+        return CommandChip(title: n > 1 ? L10n.t("\(n) items") : m.name, icon: n > 1 ? "photo.stack" : CommandChip.icon(for: SlideCommand(title: m.name, media: m)))
+    }
+
+    private func over(_ place: String) -> Binding<Bool> {
+        Binding(get: { targetedPlace == place }, set: { targetedPlace = $0 ? place : (targetedPlace == place ? nil : targetedPlace) })
     }
 
     private func picture(_ m: MediaRef) -> NSImage? {
@@ -504,52 +638,62 @@ struct MediaPane: View {
     @ViewBuilder private func menu(_ m: MediaRef) -> some View {
         let inBin = store.show.media.contains { $0.id == m.id }
         if m.kind == .image || m.kind == .video {
-            Button("Edit…") { editing = bin(m).id }
+            Button(L10n.t("Edit…")) { editing = bin(m).id }
         }
         if m.kind == .video {
-            Button(m.loop ? "Play once" : "Loop") { edit(bin(m)) { $0.loop.toggle() } }
+            Button(m.loop ? L10n.t("Play once") : L10n.t("Loop")) { edit(bin(m)) { $0.loop.toggle() } }
             // A 2 s crossfade from the end back to the start, for footage not edited to loop.
             // Matched by the real file, so a path through a renamed or linked folder counts as the same clip.
             let key = SoftLoop.canonical(m.path)
             let on = store.show.softLoops.contains { SoftLoop.canonical($0) == key }
-            Button(on ? "Soft Loop Off" : "Soft Loop (2 s Fade)") {
+            Button(on ? L10n.t("Soft Loop Off") : L10n.t("Soft Loop (2 s Fade)")) {
                 store.editShow { s in
                     if on { s.softLoops.removeAll { SoftLoop.canonical($0) == key } } else { s.softLoops.append(m.path) }
                 }
             }
-            Button(m.muted ? "Unmute" : "Mute") { edit(bin(m)) { $0.muted.toggle() } }
+            Button(m.muted ? L10n.t("Unmute") : L10n.t("Mute")) { edit(bin(m)) { $0.muted.toggle() } }
         }
-        Menu("Add to collection") {
+        let all = together(m), pictures = all.filter { $0.kind == .image }
+        if !pictures.isEmpty, let id = UIState.shared.presentationID, let p = store.presentation(id) {
+            Button(pictures.count == 1 ? L10n.t("Add to \(p.name) as a slide") : L10n.t("Add \(pictures.count) pictures to \(p.name) as slides")) {
+                guard UIState.shared.allows(.editSlides) else { return }
+                Task { await PictureDrop.add(pictures.map { .command(SlideCommand(title: $0.name, media: $0)) }, to: id) }
+            }
+        }
+        Menu(L10n.t("Add to collection")) {
             ForEach(store.show.mediaCollections) { c in
-                Button(c.name) { addTo(c.id, [m]) }.disabled(c.items.contains(m.id))
+                Button(c.name) { addTo(c.id, all) }.disabled(all.allSatisfy { c.items.contains($0.id) })
             }
             if !store.show.mediaCollections.isEmpty { Divider() }
-            Button("New collection…") { if let id = newCollection() { addTo(id, [m]) } }
+            Button(L10n.t("New collection…")) { if let id = newCollection() { addTo(id, all) } }
         }
         if case .collection(let id) = source {
-            Button("Remove from this collection") {
+            Button(L10n.t("Remove from this collection")) {
                 store.editShow { s in if let i = s.mediaCollections.firstIndex(where: { $0.id == id }) { s.mediaCollections[i].items.removeAll { $0 == m.id } } }
             }
         }
-        Button("Use as logo") { store.editShow { $0.logo = m } }
+        Button(L10n.t("Use as logo")) { store.editShow { $0.logo = m } }
         if m.kind != .audio {
-            Menu("Play on a screen") {
+            if let pl = store.playlist(UIState.shared.playlistID) ?? store.currentPlaylist {
+                Button(L10n.t("Use as background for \(pl.name)")) { if UIState.shared.allows(.editPlaylist) { store.setBackground(m, ofPlaylist: pl.id) } }
+            }
+            Menu(L10n.t("Play on a screen")) {
                 ForEach(store.show.screens.filter { $0.role == .audience && $0.enabled }) { sc in
                     Button(sc.name) { playOnScreen(m, sc.id) }
                 }
             }
             if !store.show.canvases.isEmpty {
-                Menu("Play on a canvas") {
+                Menu(L10n.t("Play on a canvas")) {
                     ForEach(store.show.canvases) { c in Button(c.name) { live.perform(.canvasMedia(canvas: c.id, media: m)) } }
                 }
             }
         }
         if m.kind == .image || m.kind == .video || m.kind == .audio {
-            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: m.path)]) }
+            Button(L10n.t("Show in Finder")) { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: m.path)]) }
         }
         if inBin {
             Divider()
-            Button("Remove from the media bin", role: .destructive) {
+            Button(L10n.t("Remove from the media bin"), role: .destructive) {
                 store.editShow { s in
                     s.media.removeAll { $0.id == m.id }
                     for i in s.mediaCollections.indices { s.mediaCollections[i].items.removeAll { $0 == m.id } }
@@ -580,10 +724,26 @@ struct MediaPane: View {
         }
     }
 
-    @discardableResult private func addTo(_ id: UUID, _ urls: [URL]) -> Bool {
-        let refs = urls.compactMap { MediaLibrary.ref($0.path) }
-        addTo(id, refs)
-        return !refs.isEmpty
+    private func collect(_ items: [DroppedItem], in id: UUID) {
+        let (media, files) = DroppedItem.split(items)
+        addTo(id, media + files.compactMap { MediaLibrary.ref($0.path) })
+    }
+
+    /// Copies what was dropped into a folder on this Mac and shows it there.
+    private func copy(_ items: [DroppedItem], into path: String) {
+        let (media, files) = DroppedItem.split(items)
+        let sources = media.filter { [.image, .video, .audio].contains($0.kind) }.map(\.url) + files
+        guard !sources.isEmpty else { return }
+        Task { @MainActor in
+            let r = await Task.detached { FolderDrop.copy(sources, into: URL(fileURLWithPath: path)) }.value
+            library.refresh(path)
+            if !r.copies.isEmpty {
+                expanded.insert((path as NSString).deletingLastPathComponent)
+                select(.folder(path))
+                live.log(L10n.t("Copied \(r.copies.count) to \((path as NSString).lastPathComponent)"))
+            }
+            if !r.failed.isEmpty { PictureDrop.failed(r.failed.joined(separator: "\n")) }
+        }
     }
 
     @discardableResult private func add(_ urls: [URL]) -> Bool {
@@ -612,8 +772,8 @@ struct MediaPane: View {
     private func linkFolder() {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true; panel.canChooseFiles = false; panel.allowsMultipleSelection = true
-        panel.prompt = "Show in Churchfront Screens"
-        panel.message = "Its pictures, videos and sounds show in the browser where they are. Nothing is copied."
+        panel.prompt = L10n.t("Show in \(AppIdentity.name)")
+        panel.message = L10n.t("Its pictures, videos and sounds show in the browser where they are. Nothing is copied.")
         guard panel.runModal() == .OK else { return }
         for u in panel.urls where !store.show.mediaFolders.contains(where: { $0.path == u.path }) {
             store.editShow { $0.mediaFolders.append(MediaFolder(path: u.path)) }
@@ -622,7 +782,7 @@ struct MediaPane: View {
     }
 
     @discardableResult private func newCollection() -> UUID? {
-        guard let name = askForName("New collection", "Name it for a series, a service or a kind of media.", "Collection \(store.show.mediaCollections.count + 1)") else { return nil }
+        guard let name = askForName(L10n.t("New collection"), L10n.t("Name it for a series, a service or a kind of media."), L10n.t("Collection \(store.show.mediaCollections.count + 1)")) else { return nil }
         let c = ItemCollection(name: name)
         store.editShow { $0.mediaCollections.append(c) }
         select(.collection(c.id))
@@ -631,7 +791,7 @@ struct MediaPane: View {
 
     private func rename(_ id: UUID) {
         guard let c = store.show.mediaCollections.first(where: { $0.id == id }),
-              let name = askForName("Rename collection", "", c.name) else { return }
+              let name = askForName(L10n.t("Rename collection"), "", c.name) else { return }
         store.editShow { s in if let i = s.mediaCollections.firstIndex(where: { $0.id == id }) { s.mediaCollections[i].name = name } }
     }
 
@@ -639,7 +799,7 @@ struct MediaPane: View {
     private func playOnScreen(_ m: MediaRef, _ screenID: UUID) {
         var canvasID = store.show.screens.first { $0.id == screenID }?.canvasID
         if canvasID == nil {
-            let name = store.show.screens.first { $0.id == screenID }?.name ?? "Screen"
+            let name = store.show.screens.first { $0.id == screenID }?.name ?? L10n.t("Screen")
             let c = MediaCanvas(name: name, width: 1920, height: 1080)
             store.editShow { s in
                 s.canvases.append(c)

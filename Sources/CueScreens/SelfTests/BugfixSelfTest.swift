@@ -3,8 +3,10 @@
 import Foundation
 import AppKit
 import CoreImage
+import CoreTransferable
 import AVFoundation
 import Network
+import SwiftUI
 
 /// Regression checks: CUESCREENS_BUGFIXTEST=<report.json> (or 1, which
 /// writes bugfix-report.json in the library) on a throwaway library (CUESCREENS_LIBRARY). Writes every
@@ -21,13 +23,22 @@ enum BugfixSelfTest {
             await cuesFollowEdits(check)
             await playlistReorder(check)
             await clearStopsRuns(check)
+            await playlistBackground(check)
             httpQuery(check)
             clearMediaKeepsAudio(check)
             lenientDecoding(check)
+            appNameUntranslated(check)
+            websiteAddress(check)
+            await webBoxRenders(check)
+            sameNamedStageScreens(check)
+            bundledFonts(check)
             replaceByName(check)
             storeFailures(check)
             await usageTest1018(check)
             slideMoves(check)
+            check("timerFormat.huge", !Live.format(seconds: 1e20).isEmpty && !Live.format(seconds: -1e20).isEmpty)
+            check("timerFormat.notANumber", Live.format(seconds: .nan) == "0:00" && Live.format(seconds: .infinity) == "0:00")
+            check("timerFormat.usual", Live.format(seconds: 3725) == "1:02:05" && Live.format(seconds: -65) == "-1:05")
             namedFiles(check)
             backupsAndMedia(check)
             libraryLocation(check)
@@ -39,8 +50,11 @@ enum BugfixSelfTest {
             playheads(check)
             await stillFrames(check)
             editModeChanges(check)
+            await pictureDrops(check)
             await securityGuards(check)
             await compatibility(check)
+            operatorDisplaySpared(check)
+            await dragsStayInApp(check)
             r["failed"] = r.filter { ($0.value as? Bool) == false }.map(\.key).sorted()
             Store.shared.saveNow()
             if let d = try? JSONSerialization.data(withJSONObject: r, options: [.prettyPrinted, .sortedKeys]) {
@@ -51,6 +65,124 @@ enum BugfixSelfTest {
     }
 
     private static func slide(_ s: String) -> Slide { .text(s) }
+
+    // Media, a macro or a song section let go of over the desktop: other apps are offered nothing (Finder saved a file),
+    // and a drop in the app still reads it.
+    private static func dragsStayInApp(_ check: (String, Bool) -> Void) async {
+        let c = SlideCommand(title: "Drag", media: MediaRef(path: "#112233", kind: .color)), s = SectionDrag(groupID: UUID(), from: 2)
+        if #available(macOS 15.2, *) {
+            check("drag.nothingForOtherApps", c.exportedContentTypes(.all).isEmpty && s.exportedContentTypes(.all).isEmpty)
+        }
+        func back<T: Transferable>(_ item: T) async -> T? {
+            let p = NSItemProvider()
+            p.register(item)
+            return await withCheckedContinuation { done in _ = p.loadTransferable(type: T.self) { done.resume(returning: try? $0.get()) } }
+        }
+        let c2 = await back(c), s2 = await back(s)
+        check("drag.readsInApp", c2?.media?.path == "#112233" && s2?.groupID == s.groupID && s2?.from == 2)
+    }
+
+    // Pictures dropped together become slides, one each, and files dropped on a folder in Media are copied there.
+    private static func pictureDrops(_ check: (String, Bool) -> Void) async {
+        let store = Store.shared, fm = FileManager.default
+        let tmp = fm.temporaryDirectory.appendingPathComponent("cuescreens-pictures-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: tmp) }
+        let deep = tmp.appendingPathComponent("Series/Week 1")
+        try? fm.createDirectory(at: deep, withIntermediateDirectories: true)
+        func picture(_ name: String, _ w: Int = 160, _ h: Int = 90) -> URL {
+            let u = tmp.appendingPathComponent(name)
+            let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: w, pixelsHigh: h, bitsPerSample: 8, samplesPerPixel: 4,
+                                       hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
+            try? rep?.representation(using: .png, properties: [:])?.write(to: u)
+            return u
+        }
+        let files = (1...13).map { picture("Page \($0).png") }
+        let names = files.map { $0.deletingPathExtension().lastPathComponent }
+        // Out of order, as a drag from Finder can be.
+        let dragged = (Array(files[5...]) + Array(files[..<5])).map(DroppedItem.file)
+
+        let first = slide("Opening"), last = slide("Closing")
+        let p = Presentation(name: "Picture drop check", kind: .message, groups: [SlideGroup(name: "Slides", color: .white, slides: [first, last])])
+        store.update(p)
+        func slides() -> [Slide] { store.presentation(p.id)?.groups.flatMap(\.slides) ?? [] }
+        func pictures(_ s: Slide) -> [String] { s.elements.compactMap(\.media?.path) }
+
+        SlideMoveDrop.take(dragged, slide: first.id, in: p.id)
+        for _ in 0..<100 where slides().count == 2 { try? await Task.sleep(nanoseconds: 50_000_000) }
+        check("pictures.severalMakeSlides", slides().count == 15)
+        check("pictures.afterTheSlide", slides().first?.id == first.id && slides().last?.id == last.id && slides().first?.media == nil)
+        check("pictures.nameOrder", slides().dropFirst().dropLast().map(\.label) == names)
+        check("pictures.copiedIntoLibrary", slides().dropFirst().dropLast().allSatisfy { s in
+            pictures(s).count == 1 && pictures(s)[0].hasPrefix(store.mediaDir.path) && fm.fileExists(atPath: pictures(s)[0]) })
+
+        SlideMoveDrop.take([.file(files[0])], slide: first.id, in: p.id)
+        check("pictures.oneIsABackground", slides().count == 15 && slides().first?.media?.path == files[0].path)
+
+        // From the media browser: in the order shown, left where they are.
+        let refs = files.prefix(3).compactMap { MediaLibrary.ref($0.path) }
+        let several = SlideCommand(title: "3 items", media: refs[0], more: Array(refs.dropFirst()))
+        let ids = await PictureDrop.add([.command(several)], to: p.id)
+        check("pictures.fromBrowserAtEnd", ids.count == 3 && slides().suffix(3).map(\.id) == ids
+              && slides().suffix(3).flatMap(pictures) == files.prefix(3).map(\.path))
+        check("pictures.ownIDs", Set(slides().flatMap(\.elements).compactMap(\.media?.id)).count == 16)
+
+        let tall = ImageImport.slide(MediaRef(path: picture("Tall.png", 90, 160).path, kind: .image)).elements.first?.box
+        check("pictures.wholePictureFits", tall.map { $0.h == canvasSize.height && $0.w < canvasSize.width && $0.x > 0 } ?? false)
+
+        let empty = Presentation(name: "Picture drop empty", kind: .message, groups: [])
+        store.update(empty)
+        _ = await PictureDrop.add([.file(tmp)], to: empty.id)          // a folder of them
+        check("pictures.folderIntoEmpty", store.presentation(empty.id)?.ordered().count == 14)
+
+        // On a header, at the end of its section; on a placeholder, in its place.
+        let head = PlaylistItem(kind: .header("Message")), slot = PlaylistItem(kind: .placeholder("Notices"))
+        let pl = Playlist(name: "Picture drop service", items: [head, PlaylistItem(kind: .presentation(p.id)), PlaylistItem(kind: .header("Response")), slot])
+        store.editShow { $0.playlists.append(pl) }
+        let under = await PictureDrop.make(dragged, at: head.id, in: pl.id)
+        let filled = await PictureDrop.make(dragged, at: slot.id, in: pl.id)
+        let kinds = store.playlist(pl.id)?.items.map(\.kind) ?? []
+        check("pictures.underHeader", under != nil && kinds.count == 5 && kinds[2] == .presentation(under!)
+              && store.presentation(under!)?.name == "Message" && store.presentation(under!)?.ordered().count == 13)
+        check("pictures.fillPlaceholder", filled != nil && kinds.last == .presentation(filled!))
+
+        // What a drag carries comes back whole and in order.
+        let sent = SlideCommand(title: "3 items", media: refs[0], more: Array(refs.dropFirst()))
+        let inside = NSItemProvider(); inside.register(sent)
+        let read = await withCheckedContinuation { c in
+            DroppedItem.read([inside] + files.prefix(2).compactMap { NSItemProvider(contentsOf: $0) }) { c.resume(returning: $0) }
+        }
+        let split = DroppedItem.split(read)
+        check("pictures.dragReads", split.media.map(\.path) == refs.map(\.path) && split.files.map(\.lastPathComponent) == ["Page 1.png", "Page 2.png"])
+
+        // Into a folder inside a folder: copied, nothing replaced, the originals kept.
+        let one = FolderDrop.copy([files[0], files[1]], into: deep), two = FolderDrop.copy([files[0]], into: deep)
+        check("folderDrop.nested", one.copies.count == 2 && one.failed.isEmpty && fm.fileExists(atPath: files[0].path))
+        check("folderDrop.keepsBoth", two.copies.map(\.lastPathComponent) == ["Page 1 2.png"])
+        check("folderDrop.alreadyThere", FolderDrop.copy([deep.appendingPathComponent("Page 1.png")], into: deep).copies.isEmpty)
+        check("folderDrop.notInsideItself", FolderDrop.copy([tmp.appendingPathComponent("Series")], into: deep).failed.count == 1)
+        let text = tmp.appendingPathComponent("Notes.txt")
+        try? Data("x".utf8).write(to: text)
+        check("folderDrop.saysWhatIsLeftOut", FolderDrop.copy([text], into: deep).failed.count == 1)
+
+        // Command-click adds or takes out one; Shift-click takes everything between.
+        let shown = refs.map(\.id) + [UUID(), UUID()]
+        let a = MediaPane.pick(shown[1], from: shown, picked: [], last: nil, range: false)
+        check("mediaPick.one", a == [shown[1]] && MediaPane.pick(shown[1], from: shown, picked: a, last: shown[1], range: false).isEmpty)
+        check("mediaPick.range", MediaPane.pick(shown[4], from: shown, picked: a, last: shown[1], range: true) == Set(shown[1...4]))
+
+        // Select All means the media browser only while the pointer is over it.
+        let w = NSWindow(contentRect: NSRect(x: 80, y: 80, width: 700, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
+        w.isReleasedWhenClosed = false
+        w.contentView = NSHostingView(rootView: MediaPane())
+        w.orderFront(nil)
+        try? await Task.sleep(nanoseconds: 500_000_000)
+        check("mediaPick.selectAllOver", EditorHooks.shared.selectAllMedia?(w, NSPoint(x: 400, y: 100)) == true)
+        check("mediaPick.selectAllElsewhere", EditorHooks.shared.selectAllMedia?(w, NSPoint(x: 400, y: 900)) == false)
+        w.close()
+
+        store.editShow { s in s.playlists.removeAll { $0.id == pl.id }; s.media.removeAll { $0.path.hasPrefix(tmp.path) } }
+        for id in [p.id, empty.id, under, filled].compactMap({ $0 }) { store.delete(id) }
+    }
 
     // Bug 1: the live cue stays on its slide when the presentation changes.
     private static func cuesFollowEdits(_ check: (String, Bool) -> Void) async {
@@ -146,6 +278,95 @@ enum BugfixSelfTest {
     }
 
     // Bug 5: "?=" and other empty pairs in a query.
+    // A playlist's background plays behind slides with none of their own, and nothing else changes.
+    private static func playlistBackground(_ check: (String, Bool) -> Void) async {
+        let store = Store.shared, live = Live.shared
+        func color(_ hex: String) -> MediaRef { MediaRef(path: hex, kind: .color) }
+        let back = color("#112233"), own = color("#445566"), hand = color("#778899"), card = color("#AA0000"), other = color("#00AA00")
+        func song(_ name: String, _ kind: PresentationKind = .song, media: [Int: MediaRef] = [:]) -> Presentation {
+            var slides = [slide("one"), slide("two"), slide("three")]
+            for (i, m) in media { slides[i].media = m }
+            return Presentation(name: name, kind: kind, groups: [SlideGroup(name: "V", color: .white, slides: slides)])
+        }
+        let plain = song("Backdrop Plain"), loop = song("Backdrop Own", media: [0: own]), late = song("Backdrop Late", media: [1: own])
+        let news = song("Backdrop News", .announcement, media: [0: card]), outside = song("Backdrop Outside")
+        var pages = song("Backdrop Pages", .message)
+        pages.groups[0].slides[1].elements = [SlideElement(kind: .media, media: card)]
+        Store.withTestActing { for p in [plain, loop, late, news, outside, pages] { store.update(p) } }
+        var pl = Playlist(name: "Backdrop Test", items: [plain, loop, late, news, plain, pages].map { PlaylistItem(kind: .presentation($0.id)) })
+        pl.background = back
+        store.editShow { $0.playlists.append(pl) }
+        func go(_ item: Int, _ slide: Int) { live.perform(.triggerPlaylistItem(playlist: pl.id, item: item, slide: slide)) }
+        func shows(_ m: MediaRef?) -> Bool { m.map { $0.showsSame(as: live.media) } ?? (live.media == nil) }
+
+        live.perform(.clearAll)
+        go(0, 0); check("backdrop.plays", shows(back))
+        let id = live.media?.id
+        go(0, 1); check("backdrop.keepsPlaying", shows(back) && live.media?.id == id)
+        // By hand, for the rest of the item.
+        live.perform(.playMedia(hand)); go(0, 2)
+        check("backdrop.handStays", shows(hand))
+        live.perform(.clear(.media)); go(0, 1)
+        check("backdrop.clearedStays", shows(nil))
+        // A song's own background runs through the song; the next song without one gets the playlist's.
+        go(1, 0); let first = shows(own); go(1, 1)
+        check("backdrop.ownRunsOn", first && shows(own))
+        go(2, 0); check("backdrop.nextItem", shows(back))
+        go(2, 1); let mid = shows(own); go(2, 2); let after = shows(own); go(2, 0)
+        check("backdrop.beforeOwn", mid && after && shows(back))
+        // An announcement keeps its own picture; the song after it has the background again.
+        go(0, 0); go(3, 0); let news0 = shows(card); go(0, 1)
+        check("backdrop.announcement", news0 && shows(back))
+        // A picture placed on a slide has nothing behind it, not even the last song's loop; the next slide without one
+        // has the background again, unless the operator played something meanwhile.
+        go(0, 0); go(5, 0); let words = shows(back); go(5, 1); let onPicture = shows(nil); go(5, 2)
+        check("backdrop.picture", words && onPicture && shows(back))
+        go(1, 0); go(5, 1); let loopOff = shows(nil); live.perform(.playMedia(hand)); go(5, 2)
+        check("backdrop.picture.afterLoop", loopOff && shows(hand))
+        let po = pages.ordered()
+        check("backdrop.picture.thumbnails", pl.backdrop(behind: 0, of: po, in: pages) == back && pl.backdrop(behind: 1, of: po, in: pages) == nil
+              && pl.backdrop(behind: 2, of: po, in: pages) == back)
+        go(0, 0)
+        // Changed or taken off during a song: from the next slide.
+        store.setBackground(other, ofPlaylist: pl.id); go(0, 2); let changed = shows(other)
+        store.setBackground(nil, ofPlaylist: pl.id); go(0, 1)
+        check("backdrop.changed", changed && shows(nil))
+        // A song that isn't in the playlist: as before.
+        store.setBackground(back, ofPlaylist: pl.id)
+        live.perform(.clearAll); live.perform(.triggerSlide(presentation: outside.id, index: 0))
+        check("backdrop.outsidePlaylist", shows(nil))
+        store.editShow { s in if let i = s.playlists.firstIndex(where: { $0.id == pl.id }) { s.playlists[i].background = MediaRef(path: "/nowhere/gone.mov", kind: .video) } }
+        go(1, 0); go(2, 0)
+        check("backdrop.missingFile", shows(own))
+        check("backdrop.sound", !store.setBackground(MediaRef(path: "/a.mp3", kind: .audio), ofPlaylist: pl.id))
+
+        // A disabled slide's media never plays, so it doesn't count; an action that plays or clears does.
+        var o = late.ordered(); pl.background = back
+        let atThree = pl.backdrop(behind: 2, of: o, in: late)
+        o[1].slide.enabled = false
+        check("backdrop.disabled", atThree == nil && pl.backdrop(behind: 2, of: o, in: late) == back)
+        o[0].slide.actions = [.clear(.media)]
+        check("backdrop.actions", pl.backdrop(behind: 0, of: o, in: late) == nil && pl.backdrop(behind: 0, of: news.ordered(), in: news) == nil)
+
+        // Kept in the library, and set by the assistant.
+        let kept = try? JSONDecoder().decode(Playlist.self, from: JSONEncoder().encode(pl))
+        check("backdrop.saved", kept?.background == back)
+        store.editShow { $0.media.append(other) }
+        let set = await AssistantTools.run("update_playlist", ["playlist": pl.name, "background": other.path], confirm: { _ in true })
+        let was = store.playlist(pl.id)?.background
+        let listed = (AssistantTools.showSummary()["playlists"] as? [[String: Any]])?.first { ($0["id"] as? String) == pl.id.uuidString }
+        _ = await AssistantTools.run("update_playlist", ["playlist": pl.name, "name": "Backdrop Renamed"], confirm: { _ in true })
+        let untouched = store.playlist(pl.id)?.background
+        _ = await AssistantTools.run("update_playlist", ["playlist": pl.id.uuidString, "background": ""], confirm: { _ in true })
+        check("backdrop.tool", !set.isError && other.showsSame(as: was) && listed?["background"] as? String == other.name
+              && untouched == was && store.playlist(pl.id)?.background == nil)
+        let made = await AssistantTools.run("create_playlist", ["name": "Backdrop Made", "items": [[String: Any]](), "background": other.path], confirm: { _ in true })
+        check("backdrop.tool.create", !made.isError && other.showsSame(as: store.show.playlists.first { $0.name == "Backdrop Made" }?.background))
+        live.perform(.clearAll)
+        store.editShow { s in s.playlists.removeAll { $0.name.hasPrefix("Backdrop") }; s.media.removeAll { $0.id == other.id } }
+        for p in [plain, loop, late, news, outside, pages] { store.delete(p.id) }
+    }
+
     private static func httpQuery(_ check: (String, Bool) -> Void) {
         for (name, target) in [("5.equalsOnly", "/api/x?="), ("5.mixed", "/api/x?=&a=1&=b&c&&d=%20e"), ("5.ampOnly", "/v1/status?&")] {
             let raw = Data("GET \(target) HTTP/1.1\r\nHost: x\r\n\r\n".utf8)
@@ -154,6 +375,7 @@ enum BugfixSelfTest {
                 else { check(name, req.query.isEmpty) }
             } else { check(name, false) }
         }
+        check("5.forbiddenStatusLine", String(decoding: HTTPResponse.error(403, "x").encoded, as: UTF8.self).hasPrefix("HTTP/1.1 403 Forbidden\r\n"))
     }
 
     // Bug 10: clearing media leaves the music; "clear audio" is Stop music only.
@@ -169,7 +391,59 @@ enum BugfixSelfTest {
         check("10.stopAudio.stops", live.audio == nil)
     }
 
+    // Two stage screens with the same name (both left as "New screen") must not stop the live summary.
+    private static func sameNamedStageScreens(_ check: (String, Bool) -> Void) {
+        let store = Store.shared
+        let keep = store.show.screens
+        guard let layout = store.show.stageLayouts.first?.id else { check("stageNames.layout", false); return }
+        let twin = { ScreenConfig(name: "Stage Twin", role: .stage, stageLayoutID: layout) }
+        store.editShow { $0.screens += [twin(), twin()] }
+        let stages = AssistantTools.liveState()["stage_layouts"] as? [String: String]
+        check("stageNames.summaryKept", stages?["Stage Twin"] != nil)
+        store.editShow { $0.screens = keep }
+    }
+
+    /// A website box: the hidden browser loads a page and its picture reaches the feed within a few seconds.
+    private static func webBoxRenders(_ check: (String, Bool) -> Void) async {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cuescreens-web-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let page = dir.appendingPathComponent("index.html")
+        try? "<html><body style='background:#c00'><h1>Test</h1></body></html>".write(to: page, atomically: true, encoding: .utf8)
+        let feed = WebFeed(url: page)
+        feed.start()
+        var pb: CVPixelBuffer?
+        for _ in 0..<80 where pb == nil {
+            try? await Task.sleep(nanoseconds: 100_000_000)
+            pb = feed.frame()
+        }
+        feed.stop()
+        check("web.feedDelivers", pb != nil)
+        if let pb { check("web.feedSize", CVPixelBufferGetWidth(pb) == Int(WebFeed.size.width) && CVPixelBufferGetHeight(pb) == Int(WebFeed.size.height)) }
+    }
+
+    /// A website's address: a bare host gets https; other schemes are refused; its name is the host.
+    private static func websiteAddress(_ check: (String, Bool) -> Void) {
+        check("web.bareHost", WebAddress.normalized("growchurch.de") == "https://growchurch.de")
+        check("web.refusesFTP", WebAddress.normalized("ftp://growchurch.de") == nil)
+        check("web.name", WebAddress.name(of: "https://www.growchurch.de/zeiten") == "growchurch.de")
+    }
+
+    /// The app's name and the SCREENS wordmark stay in English in every language.
+    private static func appNameUntranslated(_ check: (String, Bool) -> Void) {
+        check("names.untranslatedApp", L10n.t(AppIdentity.name) == AppIdentity.name)
+        check("names.untranslatedWordmark", L10n.t("SCREENS") == "SCREENS")
+    }
+
     // Bug 14: lenient decoders, and lists that skip only the bad entry.
+    /// Figtree ships with the app: every face the UI, themes and graphics ask for resolves, on a Mac without it installed.
+    private static func bundledFonts(_ check: (String, Bool) -> Void) {
+        for face in ["Regular", "Medium", "SemiBold", "Bold", "ExtraBold", "Black"] {
+            check("fonts.figtree\(face)", NSFont(name: "Figtree-\(face)", size: 12)?.familyName == "Figtree")
+        }
+        // Themes and the UI ask by family, as Font.custom("Figtree") does.
+        check("fonts.figtreeFamily", NSFontManager.shared.font(withFamily: "Figtree", traits: [], weight: 5, size: 12) != nil)
+    }
+
     private static func lenientDecoding(_ check: (String, Bool) -> Void) {
         let dec = JSONDecoder(); dec.dateDecodingStrategy = .iso8601
         let pid = UUID().uuidString, gid = UUID().uuidString
@@ -708,6 +982,14 @@ enum BugfixSelfTest {
         _ = await AssistantTools.run("set_object", ["kind": "macro", "id": "Guard Test", "object": ["name": "Guard Test"]]) { _ in askedAgain = true; return true }
         check("sec.knownDestinationNotAskedAgain", !askedAgain)
         _ = await AssistantTools.run("delete_object", ["kind": "macro", "id": "Guard Test"]) { _ in true }
+        // A new object may come with its own id in lower case: it is added under that id, and the same id
+        // given again (any case) is refused as taken.
+        let fresh = UUID()
+        let added = await AssistantTools.run("set_object", ["kind": "macro", "object": ["id": fresh.uuidString.lowercased(), "name": "Id Case Test"]]) { _ in true }
+        check("objects.lowercaseIdAdded", !added.isError && store.show.macros.contains { $0.id == fresh && $0.name == "Id Case Test" })
+        let twin = await AssistantTools.run("set_object", ["kind": "macro", "object": ["id": fresh.uuidString.lowercased(), "name": "Id Case Twin"]]) { _ in true }
+        check("objects.takenIdRefused", twin.isError && twin.text.contains("exists") && store.show.macros.filter { $0.id == fresh }.count == 1)
+        _ = await AssistantTools.run("delete_object", ["kind": "macro", "id": fresh.uuidString]) { _ in true }
         var streamAsked = false
         let stream = await AssistantTools.run("broadcast", ["action": "status", "server": "rtmp://guard-test.invalid/live"]) { _ in streamAsked = true; return false }
         check("sec.streamServerAsked", streamAsked && Broadcast.shared.customServer != "rtmp://guard-test.invalid/live" && !stream.isError)
@@ -762,7 +1044,8 @@ enum BugfixSelfTest {
         check("sec.guessResetOnSuccess", !PasswordGuard.isLockedOut("192.168.1.32"))
         PasswordGuard.reset()
         check("sec.remoteNoLocalStorage", !RemotePage.html.contains("localStorage.setItem"))
-        check("names.ndiPrefix", NDIOutputs.prefix == "Churchfront Screens ")
+        check("names.ndiPrefix", NDIOutputs.prefix == "\(AppIdentity.latin) ")
+        check("names.remoteTitle", RemotePage.html.contains("<title>\(AppIdentity.name) Remote</title>"))
         await releaseReviewGuards(check)
         store.editShow { $0.control = keep }
         NetAccess.update(store.show.control)
@@ -943,6 +1226,17 @@ enum BugfixSelfTest {
     /// The MIDI note map, the presentation API compatibility port and ProPresenter follow's parsing (
     /// Brought to the public app), with their safety: all off in a new library, the API port answers
     /// only its own paths and refuses web pages, and Claude can't switch the port on.
+    /// Outputs that would cover every connected display leave the operator theirs (a laptop opened
+    /// without its other displays, with Stage saved for its own screen); asking for it covers it.
+    private static func operatorDisplaySpared(_ check: (String, Bool) -> Void) {
+        let spare = OutputWindows.spareDisplay
+        check("operator.laptopAloneKept", spare(["laptop"], ["laptop"], "laptop", false) == "laptop")
+        check("operator.allCoveredKeepsTheirs", spare(["laptop", "tv"], ["laptop", "tv"], "tv", false) == "tv")
+        check("operator.freeDisplayLeftAlone", spare(["laptop"], ["laptop", "tv"], "tv", false) == nil)
+        check("operator.askedToCover", spare(["laptop"], ["laptop"], "laptop", true) == nil)
+        check("operator.noOutputs", spare([], ["laptop"], "laptop", false) == nil)
+    }
+
     private static func compatibility(_ check: (String, Bool) -> Void) async {
         let store = Store.shared, live = Live.shared
         let fresh = ControlSettings()

@@ -19,7 +19,7 @@ enum SlidesFromAudio {
     struct Failure: LocalizedError { let text: String; var errorDescription: String? { text } }
 
     static var running = 0
-    static let reviewNote = "Made from the song's audio: check the words before Sunday."
+    static let reviewNote = L10n.t("Made from the song's audio: check the words before Sunday.")
 
     /// Make (and save) the song. `sections` are the song's sections in track time (empty: found from long gaps).
     static func make(title: String, picked: [URL], sections: [Section], ccli: String? = nil, key: String? = nil,
@@ -27,7 +27,7 @@ enum SlidesFromAudio {
                      progress: @escaping @MainActor (String) -> Void = { _ in }) async throws -> Outcome {
         let (words, _) = try await LyricTiming.listen(picked, progress: progress)
         guard words.count >= minimumWords else {
-            throw Failure(text: "Only \(words.count) words were heard in \(title)'s audio, too few to make its slides. A recording of the song, or a lead vocal stem, works best.")
+            throw Failure(text: L10n.t("Only \(words.count) words were heard in \(title)'s audio, too few to make its slides. A recording of the song, or a lead vocal stem, works best."))
         }
         // Lines: a breath (a gap of 0.7 s), or a long run of words, ends a line.
         var lines: [[LyricTiming.Word]] = []
@@ -44,10 +44,10 @@ enum SlidesFromAudio {
         if secs.isEmpty {
             var start = 0.0, n = 1
             for (i, l) in lines.enumerated() where i > 0 && l[0].start - lines[i - 1].last!.end >= 4 {
-                secs.append(Section(name: "Section \(n)", start: start, end: l[0].start - 0.5)); n += 1
+                secs.append(Section(name: L10n.t("Section \(n)"), start: start, end: l[0].start - 0.5)); n += 1
                 start = l[0].start - 0.5
             }
-            secs.append(Section(name: "Section \(n)", start: start, end: .infinity))
+            secs.append(Section(name: L10n.t("Section \(n)"), start: start, end: .infinity))
         }
         var text: [[String]] = secs.map { _ in [] }
         for l in lines {
@@ -95,7 +95,7 @@ enum SlidesFromAudio {
         p.timeline = r.cues
         p.timelineFromMap = false
         Store.shared.update(p)
-        let note = "Made \(p.name) from its audio: \(words.count) words heard, \(lines.count) lines, \(p.groups.count) groups" + (cleaned ? ", cleaned up by Claude" : "") + ". Check the words before Sunday."
+        let note = L10n.t("Made \(p.name) from its audio: \(words.count) words heard, \(lines.count) lines, \(p.groups.count) groups") + (cleaned ? L10n.t(", cleaned up by Claude") : "") + L10n.t(". Check the words before Sunday.")
         Live.shared.log(note)
         return Outcome(presentation: p, words: words.count, lines: lines.count, cleanedUp: cleaned, note: note)
     }
@@ -109,7 +109,7 @@ enum SlidesFromAudio {
     /// Claude's pass over the heard words. Nil (and the heard words are kept) when there is no key or it fails.
     private static func claudeCleanUp(title: String, draft: [(name: String, lines: [String])]) async -> [(name: String, lines: [String])]? {
         let key = await Task.detached { Keychain.get(Keychain.anthropic) }.value
-        guard let key, !key.isEmpty else { Live.shared.log("Slides from audio: no Claude API key, so the heard words are kept as heard."); return nil }
+        guard let key, !key.isEmpty else { Live.shared.log(L10n.t("Slides from audio: no Claude API key, so the heard words are kept as heard.")); return nil }
         let client = ClaudeClient(apiKey: key, model: AssistantPrefs.claudeModel, effort: "low")
         let input = draft.map { ["section": $0.name, "lines": $0.lines] as [String: Any] }
         guard let inputJSON = try? JSONSerialization.data(withJSONObject: input), let inputText = String(data: inputJSON, encoding: .utf8) else { return nil }
@@ -125,12 +125,12 @@ enum SlidesFromAudio {
         let messages: [[String: Any]] = [["role": "user", "content": "Song: \(title)\n\nTranscript:\n\(inputText)"]]
         let reply: ClaudeClient.Reply
         do { reply = try await client.send(system: [["type": "text", "text": system]], tools: [], messages: messages, onText: { _ in }) }
-        catch { Live.shared.log("Slides from audio: Claude's clean-up didn't run (\(error.localizedDescription)); the heard words are kept."); return nil }
+        catch { Live.shared.log(L10n.t("Slides from audio: Claude's clean-up didn't run (\(error.localizedDescription)); the heard words are kept.")); return nil }
         let text = reply.content.compactMap { $0["type"] as? String == "text" ? $0["text"] as? String : nil }.joined()
         guard let a = text.firstIndex(of: "["), let b = text.lastIndex(of: "]"),
               let arr = try? JSONSerialization.jsonObject(with: Data(text[a...b].utf8)) as? [[String: Any]],
               arr.count == draft.count else {
-            Live.shared.log("Slides from audio: Claude's clean-up came back in another shape (\(reply.stopReason), \(text.prefix(120))); the heard words are kept.")
+            Live.shared.log(L10n.t("Slides from audio: Claude's clean-up came back in another shape (\(reply.stopReason), \(text.prefix(120))); the heard words are kept."))
             return nil
         }
         let out = arr.compactMap { e -> (String, [String])? in

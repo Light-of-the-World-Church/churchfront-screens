@@ -34,3 +34,9 @@ In the app's screen settings, the DeckLink section lists each device by name
 and says whether it can do fill and key. If it says DeckLink output is not
 built in, the headers were not found: check the path in step 2. If it says
 the driver is not installed, repeat step 3.
+
+## In this modified version (Светлина - Екрани)
+
+The headers in `include/` (DeckLink API 12.0) came unchanged from the OBS Studio
+project, `plugins/decklink/mac/decklink-sdk`, on 28 December 2026. The license at
+the top of each file permits that. A newer set from Blackmagic can replace them.

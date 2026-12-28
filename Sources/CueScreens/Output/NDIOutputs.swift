@@ -11,9 +11,9 @@ final class NDIOutputs {
     static let shared = NDIOutputs()
 
     /// Every NDI output's source name starts with the app's name: "Churchfront Screens Front".
-    nonisolated static let prefix = "Churchfront Screens "
+    nonisolated static let prefix = "\(AppIdentity.latin) "
 
-    private struct Config: Equatable { var name: String; var alpha: Bool }
+    private struct Config: Equatable { var name: String; var alpha: Bool; var width = 1920; var height = 1080; var stage = false }
     private final class Output {
         let config: Config, compositor: FrameCompositor, sink: NDISink
         init(config: Config, compositor: FrameCompositor, sink: NDISink) { self.config = config; self.compositor = compositor; self.sink = sink }
@@ -25,7 +25,7 @@ final class NDIOutputs {
     func sync(screens: [ScreenConfig]) {
         var wanted: [UUID: Config] = [:]
         for s in screens where s.enabled {
-            if case .ndi(let name, let alpha) = s.output { wanted[s.id] = Config(name: name.isEmpty ? s.name : name, alpha: alpha) }
+            if case .ndi(let name, let alpha) = s.output { wanted[s.id] = Config(name: name.isEmpty ? s.name : name, alpha: alpha, width: s.width, height: s.height, stage: s.role == .stage) }
         }
         for (id, out) in outputs where wanted[id] != out.config {
             out.compositor.stop(); out.compositor.remove(out.sink); out.sink.close()
@@ -33,17 +33,21 @@ final class NDIOutputs {
         }
         for (id, config) in wanted where outputs[id] == nil {
             guard NDIFeed.runtime != nil, let handle = (Self.prefix + config.name).withCString({ ndi_send_open($0) }) else {
-                lastError = "NDI isn't installed on this Mac. Install the free NDI runtime from ndi.video (it comes with the NDI SDK for Apple)."
+                lastError = L10n.t("NDI isn't installed on this Mac. Install the free NDI runtime from ndi.video (it comes with the NDI SDK for Apple).")
                 continue
             }
             let sink = NDISink(handle: handle)
-            let comp = FrameCompositor(screenID: id, width: 1920, height: 1080, frameRate: 30, keying: config.alpha)
+            // Ours: the screen's own size (an LED wall is not 1920 by 1080), even numbers for NDI's compression, 5120 at most.
+            let k = min(1, 5120 / Double(max(config.width, config.height, 16)))
+            let w = max(16, Int(Double(config.width) * k) / 2 * 2), h = max(16, Int(Double(config.height) * k) / 2 * 2), size = CGSize(width: w, height: h)
+            let comp = FrameCompositor(screenID: id, width: w, height: h, frameRate: 30, keying: config.alpha,
+                                       placement: w * 9 == h * 16 ? nil : .init(screen: size, region: CGRect(origin: .zero, size: size)), stage: config.stage)
             comp.add(sink)
             comp.start()
             outputs[id] = Output(config: config, compositor: comp, sink: sink)
             running[id] = "NDI · " + config.name + (config.alpha ? " · alpha" : "")
             lastError = nil
-            Live.shared.log("NDI: sending \(config.name)")
+            Live.shared.log(L10n.t("NDI: sending \(config.name)"))
         }
     }
 

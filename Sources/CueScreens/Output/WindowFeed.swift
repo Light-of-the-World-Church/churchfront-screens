@@ -95,7 +95,7 @@ final class WindowFeed: NSObject, @unchecked Sendable, SCStreamOutput, SCStreamD
         old?.stopCapture { _ in }
         if !Self.permitted {
             CGRequestScreenCaptureAccess()
-            Live.shared.log("To show another app's window, turn on Churchfront Screens in System Settings, Privacy and Security, Screen and System Audio Recording, then quit and reopen Churchfront Screens.")
+            Live.shared.log(L10n.t("To show another app's window, turn on \(AppIdentity.name) in System Settings, Privacy and Security, Screen and System Audio Recording, then quit and reopen \(AppIdentity.name)."))
         }
         Task { await self.open(t, gen) }
     }
@@ -124,12 +124,12 @@ final class WindowFeed: NSObject, @unchecked Sendable, SCStreamOutput, SCStreamD
                 }
                 if !told {
                     told = true
-                    await MainActor.run { Live.shared.log("\(t.app) has no window open. Churchfront Screens shows it as soon as one opens.") }
+                    await MainActor.run { Live.shared.log(L10n.t("\(t.app) has no window open. \(AppIdentity.name) shows it as soon as one opens.")) }
                 }
             } catch {
                 if !told {
                     told = true
-                    await MainActor.run { Live.shared.log("Can't see other apps' windows yet: \(error.localizedDescription)") }
+                    await MainActor.run { Live.shared.log(L10n.t("Can't see other apps' windows yet: \(error.localizedDescription)")) }
                 }
             }
             try? await Task.sleep(nanoseconds: 2_000_000_000)
@@ -173,7 +173,7 @@ final class WindowFeed: NSObject, @unchecked Sendable, SCStreamOutput, SCStreamD
         generation += 1
         let gen = generation
         lock.unlock()
-        Task { @MainActor in Live.shared.log("\(t.app)'s window closed. Churchfront Screens shows it again when it reopens.") }
+        Task { @MainActor in Live.shared.log(L10n.t("\(t.app)'s window closed. \(AppIdentity.name) shows it again when it reopens.")) }
         Task { await self.open(t, gen) }
     }
 
@@ -216,18 +216,18 @@ struct WindowPickerSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Show an app's window").font(Signal.sans(17, .bold))
-            Text("Pick a window to add to the media bin. It plays like a camera: tap it, or drag it onto a slide. Open the app first; Churchfront Screens finds the window again each time the app opens.")
+            Text(L10n.t("Show an app's window")).font(Signal.sans(17, .bold))
+            Text(L10n.t("Pick a window to add to the media bin. It plays like a camera: tap it, or drag it onto a slide. Open the app first; \(AppIdentity.name) finds the window again each time the app opens."))
                 .font(Signal.bodySm).foregroundStyle(Signal.inkMuted).fixedSize(horizontal: false, vertical: true)
             if let problem {
-                Notice(tone: .warning, title: "Churchfront Screens can't see other windows yet", text: problem)
-                PillButton(title: "Open Privacy settings") {
+                Notice(tone: .warning, title: L10n.t("\(AppIdentity.name) can't see other windows yet"), text: problem)
+                PillButton(title: L10n.t("Open Privacy settings")) {
                     NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!)
                 }
             } else if loading {
                 ProgressView().frame(maxWidth: .infinity)
             } else if windows.isEmpty {
-                Text("No windows are open in other apps.").foregroundStyle(Signal.inkMuted)
+                Text(L10n.t("No windows are open in other apps.")).foregroundStyle(Signal.inkMuted)
             } else {
                 List(windows, id: \.windowID) { w in
                     Button {
@@ -238,8 +238,8 @@ struct WindowPickerSheet: View {
                                 Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().frame(width: 24, height: 24)
                             }
                             VStack(alignment: .leading, spacing: 1) {
-                                Text(w.owningApplication?.applicationName ?? "App").font(Signal.sans(13, .semibold))
-                                Text(w.title?.isEmpty == false ? w.title! : "Untitled window").font(Signal.bodySm).foregroundStyle(Signal.inkMuted).lineLimit(1)
+                                Text(w.owningApplication?.applicationName ?? L10n.t("App")).font(Signal.sans(13, .semibold))
+                                Text(w.title?.isEmpty == false ? w.title! : L10n.t("Untitled window")).font(Signal.bodySm).foregroundStyle(Signal.inkMuted).lineLimit(1)
                             }
                             Spacer()
                             Text(verbatim: "\(Int(w.frame.width)) × \(Int(w.frame.height))").font(Signal.mono(11)).foregroundStyle(Signal.inkSubtle)
@@ -252,7 +252,7 @@ struct WindowPickerSheet: View {
             }
             HStack {
                 Spacer()
-                Button("Cancel") { dismiss() }
+                Button(L10n.t("Cancel")) { dismiss() }
             }
         }
         .padding(20)
@@ -263,7 +263,7 @@ struct WindowPickerSheet: View {
     private func load() async {
         if !WindowFeed.permitted {
             CGRequestScreenCaptureAccess()
-            problem = "Turn on Churchfront Screens in System Settings, Privacy and Security, Screen and System Audio Recording. Then quit and reopen Churchfront Screens."
+            problem = L10n.t("Turn on \(AppIdentity.name) in System Settings, Privacy and Security, Screen and System Audio Recording. Then quit and reopen \(AppIdentity.name).")
             loading = false
             return
         }

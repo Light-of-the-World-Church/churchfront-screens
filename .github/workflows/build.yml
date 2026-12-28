@@ -1,8 +1,7 @@
 name: Build
 
 on:
-  push:
-    branches: [main]
+  workflow_dispatch:          # Ours: started by hand (Actions → Build → Run workflow), because Mac time is limited in a private repository
   pull_request:
 
 jobs:

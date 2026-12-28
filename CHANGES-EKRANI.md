@@ -1,0 +1,263 @@
+# Светлина - Екрани: changes to Churchfront Screens
+
+Based on Churchfront Screens 0.2.0, commit cd7c99b2c40a2280146db58280e6eb46ca6cd4c3
+(https://github.com/Churchfront/churchfront-screens), Apache License 2.0. Changed in December 2026 for a church in
+Bulgaria. Not made, endorsed or supported by Churchfront LLC.
+
+## What is different
+
+- **Any screen size.** A slide keeps the size it was made for; an LED wall of 5120 x 1536 uses its whole width, on
+  displays, NDI and Syphon alike.
+- **Songs as ProPresenter shows them.** Fonts, places, lines, glow, outlines, shadows, gradients, bars behind lines, cut-out
+  words, themes, media playlists with their cues, timers, and rules that show an object with a timer.
+- **Templates for a whole slide**, effects for pictures and videos, a blurred box, drawn paths, builds one after another.
+- **Screens on their own.** Announcements for a foyer screen that songs and "clear all" leave alone.
+- **Syphon out**, a screen as a picture for another program on this Mac. One file of Syphon is changed (SyphonCFMessageReceiver.m): the app
+  could stop when the other program went away just as a message from it was arriving.
+- **Blackmagic out** built in: the DeckLink API headers are here (see NOTICE), so no separate download is needed.
+- **The top bar is measured once**, not at every slide: with a large library the window stood still a third of a second at each press.
+- **Picking from the media bin** opens a searchable list. The menus had every file of the bin in them and were made again at each change on the screens, a quarter of a second each time with 4790 files.
+- **A ceiling for pictures in memory**: the app kept every picture shown, at full size, until it quit (about 20 MB each on our screens).
+- **A new look keeps the foyer**: it starts with the screens that run on their own as they are now.
+- **Scenes mode**: the cue desk for plays inside the window, showing its pictures and words on these screens.
+- **Bulgarian as a choice** (Settings, General, Language): the whole app and the phone remote. The app opens in English. Bible
+  references and book names are read in Bulgarian too, and any Bible file can be added.
+- **ProPresenter's network addresses** the cue desk and other remotes use, and a mode that follows a ProPresenter.
+- **Repairs**: the app no longer freezes when the live slide jumps far in a long service; an item picked in the playlist is shown in
+  every window that has the playlist open (the first one used the request up); smaller fixes are in the code,
+  marked "Ours".
+- **A look for each church** (Settings, Branding): name, logo, two colours, greys and corners, within limits. On air stays red and next stays
+  green, everything stays where it is, and any picked colour is made readable. Kept in the library, read at launch.
+- **The Claude connector** has its own name, version and folder (Application Support/Ekrani), so both apps can be on one Mac. Settings says
+  truly whether Claude has it, whether it is switched off or an older one, and when it was last used. It finds the open app again if the file
+  that names it is taken away. Test copies can't be seen and never touch it.
+- **Its own name, mark and icon.** "Churchfront" is a trademark of Churchfront LLC and is used only to say what this is
+  based on.
+
+## Files changed (157)
+
+- .github/workflows/build.yml
+- .gitignore
+- CHANGELOG.md
+- CLAUDE.md
+- Connector/catalog.json
+- Connector/manifest.json
+- NOTICE
+- Package.swift
+- README.md
+- Resources/AppIcon.icns
+- Resources/Info.plist
+- Sources/CueScreens/App.swift
+- Sources/CueScreens/Assistant/AssistantTools.swift
+- Sources/CueScreens/Assistant/Connector.swift
+- Sources/CueScreens/Assistant/Keychain.swift
+- Sources/CueScreens/Assistant/MCPBridge.swift
+- Sources/CueScreens/Assistant/ObjectTools.swift
+- Sources/CueScreens/Assistant/OutboundAudit.swift
+- Sources/CueScreens/Bible/Bible.swift
+- Sources/CueScreens/Control/CommandParser.swift
+- Sources/CueScreens/Control/ControlServices.swift
+- Sources/CueScreens/Control/HTTPServer.swift
+- Sources/CueScreens/Control/MIDIService.swift
+- Sources/CueScreens/Control/NetServer.swift
+- Sources/CueScreens/Control/Outbound.swift
+- Sources/CueScreens/Control/PresentationAPI.swift
+- Sources/CueScreens/Control/RemotePage.swift
+- Sources/CueScreens/Engine/AudioDeck.swift
+- Sources/CueScreens/Engine/AudioOutput.swift
+- Sources/CueScreens/Engine/Canvases.swift
+- Sources/CueScreens/Engine/Live.swift
+- Sources/CueScreens/Engine/MediaDeck.swift
+- Sources/CueScreens/Engine/MediaLibrary.swift
+- Sources/CueScreens/Engine/ScreensEngine.swift
+- Sources/CueScreens/Engine/SoftLoop.swift
+- Sources/CueScreens/Engine/VideoAudioMeter.swift
+- Sources/CueScreens/Graphics/Designer.swift
+- Sources/CueScreens/Import/ChordChart.swift
+- Sources/CueScreens/Import/ChordCharts.swift
+- Sources/CueScreens/Import/ImageImport.swift
+- Sources/CueScreens/Import/LibraryBundle.swift
+- Sources/CueScreens/Import/PlanningCenter.swift
+- Sources/CueScreens/Import/PraiseCharts.swift
+- Sources/CueScreens/Import/ProPresenter6Import.swift
+- Sources/CueScreens/Import/ProPresenterImport.swift
+- Sources/CueScreens/Import/ProPresenterLive.swift
+- Sources/CueScreens/Import/ProPresenterPlaylists.swift
+- Sources/CueScreens/Import/RTF.swift
+- Sources/CueScreens/Import/TextImport.swift
+- Sources/CueScreens/Model/Backups.swift
+- Sources/CueScreens/Model/ChangeLog.swift
+- Sources/CueScreens/Model/Defaults.swift
+- Sources/CueScreens/Model/LenientDecoding.swift
+- Sources/CueScreens/Model/LibraryLocation.swift
+- Sources/CueScreens/Model/MediaCheck.swift
+- Sources/CueScreens/Model/Models.swift
+- Sources/CueScreens/Model/RichText.swift
+- Sources/CueScreens/Model/Store.swift
+- Sources/CueScreens/Model/TextEffects.swift
+- Sources/CueScreens/Model/Transitions.swift
+- Sources/CueScreens/Output/Broadcast.swift
+- Sources/CueScreens/Output/CameraFeed.swift
+- Sources/CueScreens/Output/CompositeOverlay.swift
+- Sources/CueScreens/Output/DeckLinkOutputs.swift
+- Sources/CueScreens/Output/FillFeeds.swift
+- Sources/CueScreens/Output/FrameCompositor.swift
+- Sources/CueScreens/Output/LightsShare.swift
+- Sources/CueScreens/Output/NDIFeed.swift
+- Sources/CueScreens/Output/NDIOutputs.swift
+- Sources/CueScreens/Output/WindowFeed.swift
+- Sources/CueScreens/Render/Composite.swift
+- Sources/CueScreens/Render/FillSourceView.swift
+- Sources/CueScreens/Render/LayerTransition.swift
+- Sources/CueScreens/Render/MediaFilter.swift
+- Sources/CueScreens/Render/OutputWindows.swift
+- Sources/CueScreens/Render/SlideRender.swift
+- Sources/CueScreens/Render/TestPatterns.swift
+- Sources/CueScreens/Render/TextTokens.swift
+- Sources/CueScreens/SelfTests/BugfixSelfTest.swift
+- Sources/CueScreens/SelfTests/BuildsSelfTest.swift
+- Sources/CueScreens/SelfTests/BundleSelfTest.swift
+- Sources/CueScreens/SelfTests/DesignSelfTest.swift
+- Sources/CueScreens/SelfTests/FullScreenSelfTest.swift
+- Sources/CueScreens/SelfTests/MacKeysSelfTest.swift
+- Sources/CueScreens/SelfTests/ToolSelfTest.swift
+- Sources/CueScreens/Sync/DirectorFeed.swift
+- Sources/CueScreens/Sync/GuideCalls.swift
+- Sources/CueScreens/Sync/GuideHearing.swift
+- Sources/CueScreens/Sync/GuideInput.swift
+- Sources/CueScreens/Sync/LyricTiming.swift
+- Sources/CueScreens/Sync/PlaybackSync.swift
+- Sources/CueScreens/Sync/ProPresenterFollow.swift
+- Sources/CueScreens/Sync/SectionCues.swift
+- Sources/CueScreens/Sync/ServiceSync.swift
+- Sources/CueScreens/Sync/SlidesFromAudio.swift
+- Sources/CueScreens/Sync/VocalFollow.swift
+- Sources/CueScreens/UI/ActionEditor.swift
+- Sources/CueScreens/UI/ArrangementBuilder.swift
+- Sources/CueScreens/UI/AudioBin.swift
+- Sources/CueScreens/UI/BibleSheet.swift
+- Sources/CueScreens/UI/BroadcastTool.swift
+- Sources/CueScreens/UI/BroadcastWorkspace.swift
+- Sources/CueScreens/UI/CanvasEditor.swift
+- Sources/CueScreens/UI/ChordEditor.swift
+- Sources/CueScreens/UI/Clock.swift
+- Sources/CueScreens/UI/Collections.swift
+- Sources/CueScreens/UI/ConnectionsSettings.swift
+- Sources/CueScreens/UI/ControlSettingsView.swift
+- Sources/CueScreens/UI/CueStackPanel.swift
+- Sources/CueScreens/UI/DesignWindow.swift
+- Sources/CueScreens/UI/EditMode.swift
+- Sources/CueScreens/UI/Editor.swift
+- Sources/CueScreens/UI/EditorSimple.swift
+- Sources/CueScreens/UI/Engineer.swift
+- Sources/CueScreens/UI/Hooks.swift
+- Sources/CueScreens/UI/ImportSheet.swift
+- Sources/CueScreens/UI/Inspector.swift
+- Sources/CueScreens/UI/Kit.swift
+- Sources/CueScreens/UI/LibrarySettings.swift
+- Sources/CueScreens/UI/LivePanel.swift
+- Sources/CueScreens/UI/LowerThirdEditor.swift
+- Sources/CueScreens/UI/MacStandard.swift
+- Sources/CueScreens/UI/MediaBin.swift
+- Sources/CueScreens/UI/MediaEditor.swift
+- Sources/CueScreens/UI/Mixer.swift
+- Sources/CueScreens/UI/ObjectInspector.swift
+- Sources/CueScreens/UI/PlayheadStrip.swift
+- Sources/CueScreens/UI/PlaylistBin.swift
+- Sources/CueScreens/UI/PlaylistSlides.swift
+- Sources/CueScreens/UI/Programmer.swift
+- Sources/CueScreens/UI/RenamableName.swift
+- Sources/CueScreens/UI/RichTextEditor.swift
+- Sources/CueScreens/UI/ScreenSetup.swift
+- Sources/CueScreens/UI/Settings.swift
+- Sources/CueScreens/UI/SetupPages.swift
+- Sources/CueScreens/UI/ShowGates.swift
+- Sources/CueScreens/UI/ShowMultiview.swift
+- Sources/CueScreens/UI/Sidebar.swift
+- Sources/CueScreens/UI/SlideClipboard.swift
+- Sources/CueScreens/UI/SlideCommands.swift
+- Sources/CueScreens/UI/SlideGrid.swift
+- Sources/CueScreens/UI/SlideReorder.swift
+- Sources/CueScreens/UI/StageLayoutEditor.swift
+- Sources/CueScreens/UI/StepList.swift
+- Sources/CueScreens/UI/Style.swift
+- Sources/CueScreens/UI/SyncTool.swift
+- Sources/CueScreens/UI/TextEffectsInspector.swift
+- Sources/CueScreens/UI/TimingEditor.swift
+- Sources/CueScreens/UI/TransitionPicker.swift
+- Sources/CueScreens/UI/Workspace.swift
+- Sources/CueScreensMCP/main.swift
+- Sources/NDIBridge/NDIBridge.c
+- Sources/NDIBridge/include/NDIBridge.h
+- Tools/build_release.sh
+- Tools/dev/bridge.py
+- Tools/make_app.sh
+- Vendor/DeckLinkSDK/README.md
+
+## Files added (94)
+
+- CHANGES-EKRANI.md
+- Resources/Fonts/Figtree-Black.ttf
+- Resources/Fonts/Figtree-Bold.ttf
+- Resources/Fonts/Figtree-ExtraBold.ttf
+- Resources/Fonts/Figtree-Medium.ttf
+- Resources/Fonts/Figtree-Regular.ttf
+- Resources/Fonts/Figtree-SemiBold.ttf
+- Resources/Fonts/OFL.txt
+- Resources/Locales/bg.json
+- Resources/Locales/de.json
+- Resources/икона-1024.png
+- Sources/CueScreens/Bible/BibleBooks.swift
+- Sources/CueScreens/Bible/BibleImport.swift
+- Sources/CueScreens/Bible/BibleShelf.swift
+- Sources/CueScreens/Control/NetWords.swift
+- Sources/CueScreens/Control/PresentationAPIHall.swift
+- Sources/CueScreens/Import/ProPresenterLook.swift
+- Sources/CueScreens/Import/ProPresenterMedia.swift
+- Sources/CueScreens/Model/AppFormat.swift
+- Sources/CueScreens/Model/Arrival.swift
+- Sources/CueScreens/Model/ChurchBrand.swift
+- Sources/CueScreens/Model/Localization.swift
+- Sources/CueScreens/Model/LookExtras.swift
+- Sources/CueScreens/Model/MediaEffects.swift
+- Sources/CueScreens/Model/PlaylistBackground.swift
+- Sources/CueScreens/Model/SlideTemplates.swift
+- Sources/CueScreens/Model/SongParts.swift
+- Sources/CueScreens/Model/TestCopy.swift
+- Sources/CueScreens/Output/SyphonOutputs.swift
+- Sources/CueScreens/Output/WebFeed.swift
+- Sources/CueScreens/Render/Backdrop.swift
+- Sources/CueScreens/Render/ExactText.swift
+- Sources/CueScreens/Render/Outlines.swift
+- Sources/CueScreens/Render/PictureShelf.swift
+- Sources/CueScreens/SelfTests/HallScreensSelfTest.swift
+- Sources/CueScreens/SelfTests/JumpSelfTest.swift
+- Sources/CueScreens/SelfTests/LooksSelfTest.swift
+- Sources/CueScreens/SelfTests/OursSelfTest.swift
+- Sources/CueScreens/SelfTests/ScenesSelfTest.swift
+- Sources/CueScreens/SelfTests/ServiceSelfTest.swift
+- Sources/CueScreens/SelfTests/ShotsSelfTest.swift
+- Sources/CueScreens/UI/BrandSettings.swift
+- Sources/CueScreens/UI/EffectsEditor.swift
+- Sources/CueScreens/UI/FirstThatFits.swift
+- Sources/CueScreens/UI/LookControls.swift
+- Sources/CueScreens/UI/MediaChooser.swift
+- Sources/CueScreens/UI/PathEditor.swift
+- Sources/CueScreens/UI/PictureDrop.swift
+- Sources/CueScreens/UI/PlaylistBackgroundBar.swift
+- Sources/CueScreens/UI/PlaylistPlan.swift
+- Sources/CueScreens/UI/ScenesMode.swift
+- Sources/CueScreens/UI/TemplatesPanel.swift
+- Sources/ScreensIdentity/AppIdentity.swift
+- Sources/SyphonBridge/SyphonBridge.m
+- Sources/SyphonBridge/include/SyphonBridge.h
+- Vendor/DeckLinkSDK/include/DeckLinkAPI.h
+- Vendor/DeckLinkSDK/include/DeckLinkAPIConfiguration.h
+- Vendor/DeckLinkSDK/include/DeckLinkAPIDeckControl.h
+- Vendor/DeckLinkSDK/include/DeckLinkAPIDiscovery.h
+- Vendor/DeckLinkSDK/include/DeckLinkAPIDispatch.cpp
+- Vendor/DeckLinkSDK/include/DeckLinkAPIModes.h
+- Vendor/DeckLinkSDK/include/DeckLinkAPIStreaming.h
+- Vendor/DeckLinkSDK/include/DeckLinkAPITypes.h
+- Vendor/DeckLinkSDK/include/DeckLinkAPIVersion.h
+- Sources/SyphonBridge/Syphon/ (parts of the Syphon framework, unchanged)

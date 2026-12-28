@@ -1,18 +1,31 @@
 import Foundation
 
-/// Scripture built in: the King James Version, public
+/// Scripture: any translation the church added (BibleShelf), and built in the King James Version, public
 /// domain, bundled with the app. Look up any reference people actually type
 /// ("John 3:16", "jn 3:16-18", "1 Cor 13:4–7", "Psalm 23", "Luke 10:38-42;
 /// Matthew 11:28-30") and turn it into slides.
 final class Bible: @unchecked Sendable {
     static let kjv = Bible(resource: "KJV")
 
-    struct Book: Decodable { var name: String; var chapters: [[String]] }
-    private struct File: Decodable { var translation: String; var abbreviation: String; var books: [Book] }
+    struct Book: Codable { var name: String; var code: String?; var chapters: [[String]] }
+    /// Ours: the file also says its language and whose the text is, and a book may carry its code (BibleBooks).
+    struct File: Codable { var translation: String; var abbreviation: String; var language: String?; var rights: String?; var books: [Book] }
 
     let translation: String
     let abbreviation: String
+    let language: String
+    let rights: String?
     let books: [Book]
+    /// Where an added Bible is kept; nil for the one built in.
+    var file: URL?
+    /// Ours: each book's code, in the order of `books`.
+    private let codes: [String?]
+
+    /// Ours: a Bible the church added (BibleShelf, BibleImport).
+    init(_ f: File, at url: URL? = nil) {
+        translation = f.translation; abbreviation = f.abbreviation; language = f.language ?? "en"; rights = f.rights; books = f.books; file = url
+        codes = f.books.map { $0.code ?? BibleBooks.code($0.name) }
+    }
 
     init(resource: String) {
         var url = Bundle.main.url(forResource: resource, withExtension: "json", subdirectory: "Bibles")
@@ -26,16 +39,17 @@ final class Bible: @unchecked Sendable {
         }
         #endif
         if let url, let data = try? Data(contentsOf: url), let f = try? JSONDecoder().decode(File.self, from: data) {
-            translation = f.translation; abbreviation = f.abbreviation
+            translation = f.translation; abbreviation = f.abbreviation; language = f.language ?? "en"; rights = f.rights
             // The source sets a space before some punctuation ("the LORD , all").
             let rx = try? NSRegularExpression(pattern: #"\s+([,;:.?!])"#)
-            books = f.books.map { b in
-                Book(name: b.name, chapters: b.chapters.map { ch in ch.map { v in
+            let clean = f.books.map { b in
+                Book(name: b.name, code: b.code, chapters: b.chapters.map { ch in ch.map { v in
                     rx.map { $0.stringByReplacingMatches(in: v, range: NSRange(v.startIndex..., in: v), withTemplate: "$1") } ?? v
                 } })
             }
+            books = clean; codes = clean.map { $0.code ?? BibleBooks.code($0.name) }
         } else {
-            translation = "King James Version"; abbreviation = "KJV"; books = []
+            translation = "King James Version"; abbreviation = "KJV"; language = "en"; rights = nil; books = []; codes = []
         }
     }
 
@@ -50,54 +64,36 @@ final class Bible: @unchecked Sendable {
 
     struct Problem: LocalizedError { var message: String; var errorDescription: String? { message } }
 
-    /// Common short forms, beyond any unique start of a book's name.
-    private static let aliases: [String: String] = [
-        "gen": "Genesis", "ex": "Exodus", "exo": "Exodus", "lev": "Leviticus", "num": "Numbers", "deut": "Deuteronomy", "dt": "Deuteronomy",
-        "josh": "Joshua", "judg": "Judges", "jdg": "Judges", "ps": "Psalms", "psa": "Psalms", "psalm": "Psalms", "pss": "Psalms",
-        "prov": "Proverbs", "prv": "Proverbs", "eccl": "Ecclesiastes", "ecc": "Ecclesiastes", "qoh": "Ecclesiastes",
-        "song": "Song of Solomon", "sos": "Song of Solomon", "songofsongs": "Song of Solomon", "canticles": "Song of Solomon",
-        "isa": "Isaiah", "jer": "Jeremiah", "lam": "Lamentations", "ezek": "Ezekiel", "eze": "Ezekiel", "dan": "Daniel",
-        "hos": "Hosea", "obad": "Obadiah", "jon": "Jonah", "mic": "Micah", "nah": "Nahum", "hab": "Habakkuk", "zeph": "Zephaniah",
-        "hag": "Haggai", "zech": "Zechariah", "mal": "Malachi", "mt": "Matthew", "matt": "Matthew", "mk": "Mark", "mrk": "Mark",
-        "lk": "Luke", "jn": "John", "jhn": "John", "rom": "Romans", "gal": "Galatians", "eph": "Ephesians", "phil": "Philippians",
-        "php": "Philippians", "col": "Colossians", "tit": "Titus", "philem": "Philemon", "phm": "Philemon", "heb": "Hebrews",
-        "jas": "James", "jude": "Jude", "rev": "Revelation", "revelations": "Revelation", "apoc": "Revelation",
-        "1sam": "1 Samuel", "2sam": "2 Samuel", "1kgs": "1 Kings", "2kgs": "2 Kings", "1chr": "1 Chronicles", "2chr": "2 Chronicles",
-        "1cor": "1 Corinthians", "2cor": "2 Corinthians", "1thess": "1 Thessalonians", "2thess": "2 Thessalonians",
-        "1tim": "1 Timothy", "2tim": "2 Timothy", "1pet": "1 Peter", "2pet": "2 Peter", "1jn": "1 John", "2jn": "2 John", "3jn": "3 John",
-    ]
-
-    private static func key(_ s: String) -> String {
-        var t = s.lowercased()
-        for (roman, n) in [("iii ", "3"), ("ii ", "2"), ("i ", "1"), ("first ", "1"), ("second ", "2"), ("third ", "3")] where t.hasPrefix(roman) {
-            t = n + t.dropFirst(roman.count)
-        }
-        return t.filter { $0.isLetter || $0.isNumber }
+    /// A book by its name in this Bible, in English or in Bulgarian, written out or short.
+    func bookIndex(_ name: String) -> Int? {
+        let k = BibleBooks.fold(name)
+        guard !k.isEmpty else { return nil }
+        if let c = BibleBooks.code(name, among: Set(codes.compactMap { $0 })), let i = codes.firstIndex(of: c) { return i }
+        if let i = books.firstIndex(where: { BibleBooks.fold($0.name) == k }) { return i }
+        let starts = books.indices.filter { BibleBooks.fold(books[$0].name).hasPrefix(k) }
+        return starts.count == 1 ? starts[0] : nil
     }
 
-    func bookIndex(_ name: String) -> Int? {
-        let k = Self.key(name)
-        guard !k.isEmpty else { return nil }
-        if let a = Self.aliases[k], let i = books.firstIndex(where: { $0.name == a }) { return i }
-        if let i = books.firstIndex(where: { Self.key($0.name) == k }) { return i }
-        let starts = books.indices.filter { Self.key(books[$0].name).hasPrefix(k) }
-        return starts.count == 1 ? starts[0] : (starts.first { books[$0].name == "Psalms" && k.hasPrefix("ps") })
+    /// The book's everyday name in the Bible's own language: "Йоан", not "Евангелие от Йоан".
+    func bookName(_ i: Int) -> String {
+        guard let e = codes[i].flatMap(BibleBooks.entry) else { return books[i].name }
+        return language.hasPrefix("bg") ? e.bulgarian : language.hasPrefix("en") ? e.english : books[i].name
     }
 
     /// One or more passages, separated by semicolons. "11:28-30" after a
     /// passage keeps its book; "28-30" keeps its book and chapter.
     func passages(_ text: String) throws -> [Passage] {
-        guard !books.isEmpty else { throw Problem(message: "The \(abbreviation) text isn't in this build of the app.") }
+        guard !books.isEmpty else { throw Problem(message: L10n.t("The \(abbreviation) text isn't in this build of the app.")) }
         let cleaned = text.replacingOccurrences(of: "–", with: "-").replacingOccurrences(of: "—", with: "-")
         var out: [Passage] = []
         var lastBook: Int?
         var lastChapter: Int?
         for part in cleaned.split(separator: ";").map({ $0.trimmingCharacters(in: .whitespaces) }) where !part.isEmpty {
             // Split "1 Corinthians 13:4-7" into the book words and the numbers.
-            let pattern = #"^\s*((?:[1-3]\s*)?[A-Za-z][A-Za-z .]*?)?\s*(\d+)(?::(\d+))?(?:\s*-\s*(\d+)(?::(\d+))?)?\s*(?:[,]\s*(.*))?$"#
+            let pattern = #"^\s*((?:[1-4](?:-[\p{L}]{2})?\s*)?\p{L}[\p{L} .,]*?)?\s*(\d+)(?::(\d+))?(?:\s*-\s*(\d+)(?::(\d+))?)?\s*(?:[,]\s*(.*))?$"#
             guard let rx = try? NSRegularExpression(pattern: pattern),
                   let m = rx.firstMatch(in: part, range: NSRange(part.startIndex..., in: part)) else {
-                throw Problem(message: "I couldn't read \"\(part)\" as a reference. Try \"John 3:16\" or \"Psalm 23\".")
+                throw Problem(message: L10n.t("I couldn't read \"\(part)\" as a reference. Try \"John 3:16\" or \"Psalm 23\"."))
             }
             func g(_ i: Int) -> String? {
                 guard let r = Range(m.range(at: i), in: part) else { return nil }
@@ -106,10 +102,10 @@ final class Bible: @unchecked Sendable {
             }
             var book = lastBook
             if let name = g(1) {
-                guard let b = bookIndex(name) else { throw Problem(message: "There's no book called \(name).") }
+                guard let b = bookIndex(name) else { throw Problem(message: L10n.t("There's no book called \(name).")) }
                 book = b
             }
-            guard let b = book else { throw Problem(message: "\"\(part)\" needs a book name.") }
+            guard let b = book else { throw Problem(message: L10n.t("\"\(part)\" needs a book name.")) }
             let n1 = Int(g(2) ?? "") ?? 1
             var chapter: Int, from: Int?, toChapter: Int?, to: Int?
             if let v = g(3).flatMap(Int.init) {
@@ -127,9 +123,9 @@ final class Bible: @unchecked Sendable {
                 chapter = n1; from = nil
                 if let a = g(4).flatMap(Int.init) { toChapter = a }
             }
-            let bk = books[b]
+            let bk = books[b], called = bookName(b)
             guard bk.chapters.indices.contains(chapter - 1) else {
-                throw Problem(message: "\(bk.name) has \(bk.chapters.count) chapter\(bk.chapters.count == 1 ? "" : "s").")
+                throw Problem(message: L10n.t("\(called) has \(bk.chapters.count) chapter\(bk.chapters.count == 1 ? "" : "s")."))
             }
             var verses: [Verse] = []
             let lastCh = min(toChapter ?? chapter, bk.chapters.count)
@@ -139,24 +135,26 @@ final class Bible: @unchecked Sendable {
                 // "John 3:16" is one verse; "John 3" (or 3-4) is whole chapters.
                 let end = c == lastCh ? min(to ?? (from != nil && toChapter == nil ? start : ch.count), ch.count) : ch.count
                 guard start >= 1, start <= ch.count else {
-                    throw Problem(message: "\(bk.name) \(c) has \(ch.count) verses.")
+                    throw Problem(message: L10n.t("\(called) \(c) has \(ch.count) verses."))
                 }
-                for v in start...max(start, end) { verses.append(Verse(book: b, chapter: c, verse: v, text: ch[v - 1])) }
+                for v in start...max(start, end) { if !ch[v - 1].isEmpty { verses.append(Verse(book: b, chapter: c, verse: v, text: ch[v - 1])) } }
             }
-            out.append(Passage(reference: Self.reference(bk.name, verses), verses: verses))
+            guard !verses.isEmpty else { throw Problem(message: L10n.t("This translation has no such verse.")) }
+            out.append(Passage(reference: reference(verses), verses: verses))
             lastBook = b
             lastChapter = verses.last?.chapter
         }
-        guard !out.isEmpty else { throw Problem(message: "Give a reference, like John 3:16.") }
+        guard !out.isEmpty else { throw Problem(message: L10n.t("Give a reference, like John 3:16.")) }
         return out
     }
 
     /// "John 3:16", "John 3:16–18", "Psalm 23", "Psalm 23:1–24:2".
-    static func reference(_ book: String, _ verses: [Verse]) -> String {
-        guard let a = verses.first, let z = verses.last else { return book }
-        let name = book == "Psalms" && a.chapter == z.chapter ? "Psalm" : book
+    func reference(_ verses: [Verse]) -> String {
+        guard let a = verses.first, let z = verses.last else { return "" }
+        let book = bookName(a.book)
+        let name = codes[a.book] == "PSA" && a.chapter == z.chapter ? (["Psalms": "Psalm", "Псалми": "Псалм"][book] ?? book) : book
         if a.chapter == z.chapter {
-            let whole = a.verse == 1 && z.verse == Bible.kjv.books[a.book].chapters[a.chapter - 1].count
+            let whole = a.verse == 1 && z.verse == books[a.book].chapters[a.chapter - 1].count
             if whole { return "\(name) \(a.chapter)" }
             return a.verse == z.verse ? "\(name) \(a.chapter):\(a.verse)" : "\(name) \(a.chapter):\(a.verse)–\(z.verse)"
         }
@@ -173,14 +171,14 @@ final class Bible: @unchecked Sendable {
         var cur: [String] = [], curVerses: [Verse] = []
         func flush() {
             guard !cur.isEmpty else { return }
-            out.append((cur.joined(separator: " "), Self.reference(books[curVerses[0].book].name, curVerses)))
+            out.append((cur.joined(separator: " "), reference(curVerses)))
             cur = []; curVerses = []
         }
         for v in p.verses {
             let shown = verseNumbers ? "\(v.verse) \(v.text)" : v.text
             if shown.count > maxChars {
                 flush()
-                for piece in Self.split(shown, maxChars) { out.append((piece, Self.reference(books[v.book].name, [v]))) }
+                for piece in Self.split(shown, maxChars) { out.append((piece, reference([v]))) }
                 continue
             }
             if cur.joined(separator: " ").count + shown.count + 1 > maxChars { flush() }

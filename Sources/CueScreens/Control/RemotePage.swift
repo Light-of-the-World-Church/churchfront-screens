@@ -2,17 +2,29 @@ import Foundation
 
 /// The phone remote served at `/`. Self contained: no external resources.
 enum RemotePage {
-    static let html = #"""
+    /// Ours: the page in the app's language. Every text for people stands in [[double brackets]] and goes through L10n.
+    static var html: String {
+        var out = "", rest = Substring(page)
+        while let a = rest.range(of: "[["), let b = rest[a.upperBound...].range(of: "]]") {
+            // An apostrophe or a quote would end the script's own text; an angle bracket would start a tag.
+            let t = L10n.t(String(rest[a.upperBound..<b.lowerBound])).replacingOccurrences(of: "'", with: "’").replacingOccurrences(of: "\"", with: "”")
+                .replacingOccurrences(of: "\\", with: "").replacingOccurrences(of: "<", with: "&lt;")
+            out += rest[..<a.lowerBound] + t; rest = rest[b.upperBound...]
+        }
+        return out + rest
+    }
+
+    static let page = #"""
 <!doctype html>
-<html lang="en">
+<html lang="[[en##page language]]">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#121212">
-<title>Churchfront Screens Remote</title>
+<meta name="theme-color" content="\#(ChurchBrand.colours.bg.hexString)">
+<title>\#(ChurchBrand.shown.htmlName) [[Remote]]</title>
 <style>
 :root {
-  --bg: #121212; --fg: #E6E7E8; --accent: #CAE7F9;
+  --bg: \#(ChurchBrand.colours.bg.hexString); --fg: #E6E7E8; --accent: \#(ChurchBrand.colours.accent.hexString);
   --line: rgba(230,231,232,.16); --soft: rgba(230,231,232,.06); --dim: rgba(230,231,232,.62);
 }
 * { box-sizing: border-box; }
@@ -73,48 +85,48 @@ button:active { transform: scale(.98); }
 </head>
 <body>
 <main>
-  <header><h1 id="title">Nothing live</h1><span class="meta" id="count"></span></header>
+  <header><h1 id="title">[[Nothing live]]</h1><span class="meta" id="count"></span></header>
 
   <section id="pw">
-    <h2>Password</h2>
-    <div class="row"><input id="pwIn" type="password" autocomplete="current-password" placeholder="Remote password"><button class="b" id="pwGo">Unlock</button></div>
+    <h2>[[Password]]</h2>
+    <div class="row"><input id="pwIn" type="password" autocomplete="current-password" placeholder="[[Remote password]]"><button class="b" id="pwGo">[[Unlock]]</button></div>
   </section>
 
   <section class="now">
-    <div class="card cur"><div class="k" id="curK">Current</div><div class="t" id="cur"></div></div>
-    <div class="card"><div class="k" id="nextK">Next</div><div class="t" id="next"></div></div>
+    <div class="card cur"><div class="k" id="curK">[[Current##slide]]</div><div class="t" id="cur"></div></div>
+    <div class="card"><div class="k" id="nextK">[[Next##slide]]</div><div class="t" id="next"></div></div>
   </section>
   <div class="pills" id="pills"></div>
   <div class="err" id="err"></div>
 
-  <h2>Slides</h2>
-  <div class="tiles" id="tiles"><div class="empty">No presentation selected.</div></div>
+  <h2>[[Slides]]</h2>
+  <div class="tiles" id="tiles"><div class="empty">[[No presentation selected.]]</div></div>
 
-  <h2>Clear</h2>
+  <h2>[[Clear]]</h2>
   <div class="buttons">
-    <button class="b" data-c="clear all">Clear all</button>
-    <button class="b" data-c="clear slide">Slide</button>
-    <button class="b" data-c="clear media">Media</button>
-    <button class="b" data-c="clear props">Overlays</button>
-    <button class="b" data-c="clear messages">Messages</button>
-    <button class="b" data-c="clear announcements">Announcements</button>
-    <button class="b" data-c="logo">Logo</button>
+    <button class="b" data-c="clear all">[[Clear all]]</button>
+    <button class="b" data-c="clear slide">[[Slide]]</button>
+    <button class="b" data-c="clear media">[[Media]]</button>
+    <button class="b" data-c="clear props">[[Overlays]]</button>
+    <button class="b" data-c="clear messages">[[Messages]]</button>
+    <button class="b" data-c="clear announcements">[[Announcements]]</button>
+    <button class="b" data-c="logo">[[Logo]]</button>
   </div>
 
-  <h2>Looks</h2>
+  <h2>[[Looks]]</h2>
   <div class="buttons" id="looks"></div>
 
-  <h2>Macros</h2>
+  <h2>[[Macros]]</h2>
   <div class="buttons" id="macros"></div>
 
-  <h2>Stage message</h2>
-  <div class="row"><input id="stageIn" type="text" placeholder="Message for the stage display" enterkeyhint="send"><button class="b" id="stageGo">Send</button></div>
-  <div class="row" style="margin-top:8px"><button class="b" style="flex:1" data-c="hide stage">Hide stage message</button></div>
+  <h2>[[Stage message]]</h2>
+  <div class="row"><input id="stageIn" type="text" placeholder="[[Message for the stage display]]" enterkeyhint="send"><button class="b" id="stageGo">[[Send]]</button></div>
+  <div class="row" style="margin-top:8px"><button class="b" style="flex:1" data-c="hide stage">[[Hide stage message]]</button></div>
 </main>
 
 <div class="dock"><div class="in">
-  <button class="go prev" data-c="previous">Previous</button>
-  <button class="go next" data-c="next">Next</button>
+  <button class="go prev" data-c="previous">[[Previous]]</button>
+  <button class="go next" data-c="next">[[Next##bar]]</button>
 </div></div>
 
 <script>
@@ -132,7 +144,7 @@ button:active { transform: scale(.98); }
     if (pw) opts.headers['X-Password'] = pw;
     return fetch(path, opts).then(function (r) {
       if (r.status === 401) { lock(); throw new Error('locked'); }
-      if (r.status === 429) { $('err').textContent = 'Too many wrong passwords. Wait a minute, then try again.'; lock(); throw new Error('locked'); }
+      if (r.status === 429) { $('err').textContent = '[[Too many wrong passwords. Wait a minute, then try again.]]'; lock(); throw new Error('locked'); }
       return r.json();
     });
   }
@@ -144,25 +156,25 @@ button:active { transform: scale(.98); }
   }
   function cmd(c) {
     return api('/api/command', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: c })
-      .then(function (r) { $('err').textContent = r.ok ? '' : ('Not understood: ' + c); setTimeout(poll, 60); })
-      .catch(function (e) { if (e.message !== 'locked') $('err').textContent = 'Not connected'; });
+      .then(function (r) { $('err').textContent = r.ok ? '' : ('[[Not understood:]] ' + c); setTimeout(poll, 60); })
+      .catch(function (e) { if (e.message !== 'locked') $('err').textContent = '[[Not connected]]'; });
   }
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 
   function renderStatus(s) {
-    $('title').textContent = s.presentation || (s.logo ? 'Logo' : 'Nothing live');
-    $('count').textContent = s.slideNumber ? (s.slideNumber + ' of ' + s.slideCount) : '';
-    $('curK').textContent = s.group ? ('Current  ' + s.group) : 'Current';
-    $('nextK').textContent = s.nextGroup ? ('Next  ' + s.nextGroup) : 'Next';
+    $('title').textContent = s.presentation || (s.logo ? '[[Logo]]' : '[[Nothing live]]');
+    $('count').textContent = s.slideNumber ? (s.slideNumber + ' [[of##count]] ' + s.slideCount) : '';
+    $('curK').textContent = s.group ? ('[[Current##slide]]  ' + s.group) : '[[Current##slide]]';
+    $('nextK').textContent = s.nextGroup ? ('[[Next##slide]]  ' + s.nextGroup) : '[[Next##slide]]';
     $('cur').textContent = s.current || '';
     $('next').textContent = s.next || '';
     var pills = $('pills'); pills.textContent = '';
     function pill(k, v) { if (!v) return; var p = el('span', 'pill'); p.appendChild(document.createTextNode(k + ' ')); p.appendChild(el('b', null, v)); pills.appendChild(p); }
-    pill('Look', s.look);
-    (s.timers || []).forEach(function (t) { pill(t.name, t.value + (t.running ? '' : ' (stopped)')); });
-    pill('Message', s.message);
-    pill('Stage', s.stageMessage);
-    pill('Announcement', s.announcement);
+    pill('[[Look]]', s.look);
+    (s.timers || []).forEach(function (t) { pill(t.name, t.value + (t.running ? '' : ' ([[stopped]])')); });
+    pill('[[Message]]', s.message);
+    pill('[[Stage]]', s.stageMessage);
+    pill('[[Announcement]]', s.announcement);
     Array.prototype.forEach.call(document.querySelectorAll('#looks button'), function (b) {
       b.classList.toggle('on', b.dataset.id === s.lookID);
     });
@@ -175,7 +187,7 @@ button:active { transform: scale(.98); }
 
   function loadSlides() {
     var tiles = $('tiles');
-    if (!shownID) { tiles.textContent = ''; tiles.appendChild(el('div', 'empty', 'No presentation selected.')); return; }
+    if (!shownID) { tiles.textContent = ''; tiles.appendChild(el('div', 'empty', '[[No presentation selected.]]')); return; }
     api('/api/presentation?id=' + encodeURIComponent(shownID)).then(function (p) {
       tiles.textContent = '';
       (p.slides || []).forEach(function (s) {
@@ -189,7 +201,7 @@ button:active { transform: scale(.98); }
         });
         tiles.appendChild(t);
       });
-      if (!(p.slides || []).length) tiles.appendChild(el('div', 'empty', 'This presentation has no slides.'));
+      if (!(p.slides || []).length) tiles.appendChild(el('div', 'empty', '[[This presentation has no slides.]]'));
       markLive(false);
     }).catch(function () {});
   }
@@ -203,7 +215,7 @@ button:active { transform: scale(.98); }
 
   function buttons(id, items, command) {
     var box = $(id); box.textContent = '';
-    if (!items.length) { box.appendChild(el('div', 'empty', 'None yet.')); return; }
+    if (!items.length) { box.appendChild(el('div', 'empty', '[[None yet.]]')); return; }
     items.forEach(function (m) {
       var b = el('button', 'b', m.name);
       b.dataset.id = m.id;
@@ -221,7 +233,7 @@ button:active { transform: scale(.98); }
     clearTimeout(timer);
     if (locked) return;
     api('/api/status').then(function (s) { $('err').textContent = ''; renderStatus(s); })
-      .catch(function (e) { if (e.message !== 'locked') $('err').textContent = 'Not connected'; })
+      .catch(function (e) { if (e.message !== 'locked') $('err').textContent = '[[Not connected]]'; })
       .then(function () { timer = setTimeout(poll, 500); });
   }
 

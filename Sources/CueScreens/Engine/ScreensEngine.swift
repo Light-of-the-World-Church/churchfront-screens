@@ -18,7 +18,7 @@ enum EnginePaths {
     /// CUESCREENS_ENGINE_DIR gives a test run its own engine, leaving one already running alone.
     static let dir: URL = {
         let u = ProcessInfo.processInfo.environment["CUESCREENS_ENGINE_DIR"].map { URL(fileURLWithPath: $0) }
-            ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("CueScreens Engine")
+            ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent(AppIdentity.latin + " Engine")
         try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
         return u
     }()
@@ -172,14 +172,14 @@ final class ScreensEngine: NSObject, NSApplicationDelegate {
     private func openApp(reason: String) {
         let bundle = Bundle.main.bundleURL
         guard bundle.pathExtension == "app" else { engineLog("not in an app bundle; not reopening the app (\(reason))"); return }
-        engineLog("opening Churchfront Screens again: \(reason)")
+        engineLog("opening \(AppIdentity.name) again: \(reason)")
         let c = NSWorkspace.OpenConfiguration()
         c.createsNewApplicationInstance = true          // this process is CueScreens too; a plain open would only wake it
         c.activates = true
         // The same library and engine folder the app had (they came to the engine from it).
         c.environment = ProcessInfo.processInfo.environment.filter { $0.key.hasPrefix("CUESCREENS_") }
         NSWorkspace.shared.openApplication(at: bundle, configuration: c) { _, e in
-            if let e { engineLog("could not reopen Churchfront Screens: \(e.localizedDescription)") }
+            if let e { engineLog("could not reopen \(AppIdentity.name): \(e.localizedDescription)") }
         }
     }
 
@@ -426,7 +426,7 @@ final class ScreensEngineLink {
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, !self.connected else { return }
-                Live.shared.log("The screens engine didn't start, so this window draws the screens itself.")
+                Live.shared.log(L10n.t("The screens engine didn't start, so this window draws the screens itself."))
                 self.useOwnOutputs(true)
             }
         }
@@ -476,7 +476,7 @@ final class ScreensEngineLink {
         if !everConnected, hello["received"] as? Bool == true, let st = hello["state"] as? String,
            let d = st.data(using: .utf8), let s = try? { let dec = JSONDecoder(); dec.dateDecodingStrategy = .iso8601; return dec }().decode(ScreensState.self, from: d) {
             s.apply(to: Live.shared)
-            Live.shared.log("Picked up where the screens are")
+            Live.shared.log(L10n.t("Picked up where the screens are"))
         }
         everConnected = true
         Store.shared.saveNow()
@@ -489,7 +489,7 @@ final class ScreensEngineLink {
     private func lost() {
         guard connected else { return }
         connected = false
-        Live.shared.log("Lost the screens engine; starting it again")
+        Live.shared.log(L10n.t("Lost the screens engine; starting it again"))
     }
 
     /// Sends the live state whenever anything the screens draw changes.

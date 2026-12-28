@@ -52,7 +52,7 @@ enum PraiseCharts {
     static func authorization(method: String, url: String, query: [(String, String)], extra: [String: String] = [:],
                               token: String? = nil, tokenSecret: String? = nil) throws -> String {
         guard let ck = Keychain.get(consumerKeyKey), let cs = Keychain.get(consumerSecretKey), !ck.isEmpty, !cs.isEmpty else {
-            throw Problem(message: "PraiseCharts isn't set up on this Mac: the consumer key and secret are missing. Add them in Settings, General, PraiseCharts.")
+            throw Problem(message: L10n.t("PraiseCharts isn't set up on this Mac: the consumer key and secret are missing. Add them in Settings, General, PraiseCharts."))
         }
         var oauth: [String: String] = [
             "oauth_consumer_key": ck,
@@ -87,7 +87,7 @@ enum PraiseCharts {
         req.setValue(try authorization(method: method, url: url, query: query, extra: extra, token: token, tokenSecret: tokenSecret),
                      forHTTPHeaderField: "Authorization")
         req.setValue("application/json", forHTTPHeaderField: "Accept")
-        req.setValue("Churchfront Screens", forHTTPHeaderField: "User-Agent")
+        req.setValue(AppIdentity.latin, forHTTPHeaderField: "User-Agent")
         if method == "POST" { req.httpBody = Data() }
         let (data, resp) = try await URLSession.shared.data(for: req)
         let http = resp as? HTTPURLResponse
@@ -97,11 +97,11 @@ enum PraiseCharts {
     /// A signed GET with the church's token.
     static func get(_ url: String, query: [(String, String)] = []) async throws -> (Data, Int, String) {
         guard let tok = Keychain.get(tokenKey), let ts = Keychain.get(tokenSecretKey), !tok.isEmpty else {
-            throw Problem(message: "PraiseCharts isn't signed in. Sign in under Settings, General, PraiseCharts.")
+            throw Problem(message: L10n.t("PraiseCharts isn't signed in. Sign in under Settings, General, PraiseCharts."))
         }
         let r = try await send("GET", url, query: query, token: tok, tokenSecret: ts)
         if r.1 == 401 || (r.1 == 500 && String(decoding: r.0, as: UTF8.self).localizedCaseInsensitiveContains("signature")) {
-            throw Problem(message: "PraiseCharts didn't accept the sign-in. Sign in again under Settings, General, PraiseCharts.")
+            throw Problem(message: L10n.t("PraiseCharts didn't accept the sign-in. Sign in again under Settings, General, PraiseCharts."))
         }
         return r
     }
@@ -109,7 +109,7 @@ enum PraiseCharts {
     static func json(_ url: String, query: [(String, String)] = []) async throws -> [String: Any] {
         let (data, code, _) = try await get(url, query: query)
         guard (200..<300).contains(code), let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw Problem(message: "PraiseCharts answered \(code).")
+            throw Problem(message: L10n.t("PraiseCharts answered \(code)."))
         }
         return obj
     }
@@ -137,18 +137,18 @@ enum PraiseCharts {
         let (d1, c1, _) = try await send("POST", "\(api)/oauth/request_token", extra: ["oauth_callback": cb])
         let rt = formOrJSON(d1)
         guard (200..<300).contains(c1), let reqToken = rt["oauth_token"], let reqSecret = rt["oauth_token_secret"] else {
-            throw Problem(message: "PraiseCharts didn't accept the consumer key and secret (\(c1)).")
+            throw Problem(message: L10n.t("PraiseCharts didn't accept the consumer key and secret (\(c1))."))
         }
         NSWorkspace.shared.open(URL(string: "\(api)/oauth/authorize?oauth_token=\(enc(reqToken))")!)
         let back = try await callback.wait(seconds: 300)
         guard back["oauth_token"] == reqToken, let verifier = back["oauth_verifier"] else {
-            throw Problem(message: "PraiseCharts didn't approve the sign-in.")
+            throw Problem(message: L10n.t("PraiseCharts didn't approve the sign-in."))
         }
         let (d2, c2, _) = try await send("POST", "\(api)/oauth/access_token", extra: ["oauth_verifier": verifier],
                                          token: reqToken, tokenSecret: reqSecret)
         let at = formOrJSON(d2)
         guard (200..<300).contains(c2), let tok = at["oauth_token"], let ts = at["oauth_token_secret"] else {
-            throw Problem(message: "PraiseCharts didn't hand over the sign-in (\(c2)).")
+            throw Problem(message: L10n.t("PraiseCharts didn't hand over the sign-in (\(c2))."))
         }
         Keychain.set(tokenKey, tok)
         Keychain.set(tokenSecretKey, ts)
@@ -160,7 +160,7 @@ enum PraiseCharts {
         let org = (me["organization"] as? String ?? "").trimmingCharacters(in: .whitespaces)
         let name = (me["name"] as? String ?? "").trimmingCharacters(in: .whitespaces)
         let credits = (me["credits"] as? [String: Any])?["total"].map { "\($0)" }
-        return [org.isEmpty ? name : org, credits.map { "\($0) credits" }].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
+        return [org.isEmpty ? name : org, credits.map { L10n.t("\($0) credits") }].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
     // MARK: Songs
@@ -183,8 +183,8 @@ enum PraiseCharts {
         var url: String?
 
         var line: String {
-            var bits = [artist, key.map { "key \($0)" }, bpm.isEmpty ? nil : "\(bpm) bpm", meter.isEmpty ? nil : meter].compactMap { $0 }.filter { !$0.isEmpty }
-            bits.append(ownsChords ? "chords owned" : "lyrics only")
+            var bits = [artist, key.map { L10n.t("key \($0)") }, bpm.isEmpty ? nil : L10n.t("\(bpm) bpm"), meter.isEmpty ? nil : meter].compactMap { $0 }.filter { !$0.isEmpty }
+            bits.append(ownsChords ? L10n.t("chords owned") : "lyrics only")
             return "\(title) (id \(id)): " + bits.joined(separator: ", ")
         }
     }
@@ -237,19 +237,19 @@ enum PraiseCharts {
         }
         let want = ChordCharts.loose(t)
         if let s = hits.first(where: { ChordCharts.loose($0.title) == want }) ?? hits.first { return s }
-        throw Problem(message: "PraiseCharts has nothing for \(t).")
+        throw Problem(message: L10n.t("PraiseCharts has nothing for \(t)."))
     }
 
     /// The owned Chords & Lyrics chart as ChordPro text, in a key.
     static func chordPro(_ s: Song, key: String?) async throws -> String {
-        guard let sku = s.chordSKU else { throw Problem(message: "\(s.title) has no Chords & Lyrics chart on PraiseCharts.") }
+        guard let sku = s.chordSKU else { throw Problem(message: L10n.t("\(s.title) has no Chords & Lyrics chart on PraiseCharts.")) }
         var q: [(String, String)] = [("skus[]", sku), ("chordpro_option", "chordpro")]
         if let k = key ?? s.key { q.append(("keys[]", k)) }
         let (data, code, type) = try await get("\(downloadBase)/download", query: q)
-        if code == 404 { throw Problem(message: "Your PraiseCharts library doesn't have the chord chart for \(s.title). Add it on praisecharts.com, then try again.") }
-        guard (200..<300).contains(code) else { throw Problem(message: "PraiseCharts answered \(code) for the chord chart.") }
+        if code == 404 { throw Problem(message: L10n.t("Your PraiseCharts library doesn't have the chord chart for \(s.title). Add it on praisecharts.com, then try again.")) }
+        guard (200..<300).contains(code) else { throw Problem(message: L10n.t("PraiseCharts answered \(code) for the chord chart.")) }
         if type.contains("zip") || data.starts(with: [0x50, 0x4B]) { return try unzipText(data) }
-        if type.contains("pdf") { throw Problem(message: "PraiseCharts sent a PDF instead of ChordPro text for \(s.title).") }
+        if type.contains("pdf") { throw Problem(message: L10n.t("PraiseCharts sent a PDF instead of ChordPro text for \(s.title).")) }
         return String(decoding: data, as: UTF8.self)
     }
 
@@ -266,7 +266,7 @@ enum PraiseCharts {
         let files = (FileManager.default.enumerator(at: dir.appendingPathComponent("out"), includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? [])
             .filter { ["cho", "chopro", "chordpro", "txt", "pro"].contains($0.pathExtension.lowercased()) }
         guard let f = files.first, let text = try? String(contentsOf: f, encoding: .utf8) else {
-            throw Problem(message: "PraiseCharts' download has no ChordPro file in it.")
+            throw Problem(message: L10n.t("PraiseCharts' download has no ChordPro file in it."))
         }
         return text
     }
@@ -286,10 +286,10 @@ enum PraiseCharts {
         var p: Presentation
         if let found = store.presentations.first(where: { $0.kind == .song && [want, bare].contains(ChordCharts.loose($0.name)) }) {
             p = found
-            notes.append("already in the library as \(found.name)")
+            notes.append(L10n.t("already in the library as \(found.name)"))
         } else {
             let lyrics = s.lyrics.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !lyrics.isEmpty else { throw Problem(message: "PraiseCharts has no lyrics for \(s.title).") }
+            guard !lyrics.isEmpty else { throw Problem(message: L10n.t("PraiseCharts has no lyrics for \(s.title).")) }
             let name = s.title.replacingOccurrences(of: #"\s*\((Live|Radio|Studio)\)\s*$"#, with: "", options: .regularExpression)
             p = Presentation(name: name, kind: .song)
             p.groups = LyricParser.parse(lyrics, linesPerSlide: slideLines(lyrics))
@@ -298,11 +298,11 @@ enum PraiseCharts {
             p.ccli.author = s.authors.isEmpty ? s.artist : s.authors
             p.ccli.publisher = s.copyright
             p.key = s.key
-            notes.append("made from PraiseCharts' lyrics (\(p.groups.count) sections)")
+            notes.append(L10n.t("made from PraiseCharts' lyrics (\(p.groups.count) sections)"))
         }
         let hasChords = p.groups.contains { $0.slides.contains { $0.chords != nil } }
         if chords == nil && hasChords {
-            notes.append("it already has chords, so they stay (the chords action replaces them with PraiseCharts')")
+            notes.append(L10n.t("it already has chords, so they stay (the chords action replaces them with PraiseCharts')"))
         }
         if chords ?? !hasChords {
             if s.ownsChords {
@@ -312,19 +312,19 @@ enum PraiseCharts {
                 let r = ChordChart.attach(c, to: p)
                 if r.matched > 0 {
                     p = r.presentation
-                    notes.append("chords on \(r.matched) of \(r.total) lines\(r.total > 0 && Double(r.matched) / Double(r.total) < 0.67 ? " (check the words against the chart)" : "")")
+                    notes.append(L10n.t("chords on \(r.matched) of \(r.total) lines\(r.total > 0 && Double(r.matched) / Double(r.total) < 0.67 ? " (check the words against the chart)" : "")"))
                 } else {
-                    notes.append("the chord chart's words don't match the slides, so no chords went on")
+                    notes.append(L10n.t("the chord chart's words don't match the slides, so no chords went on"))
                 }
             } else if chords == true {
-                throw Problem(message: "Your PraiseCharts library doesn't have the Chords & Lyrics chart for \(s.title). Add it on praisecharts.com first.")
+                throw Problem(message: L10n.t("Your PraiseCharts library doesn't have the Chords & Lyrics chart for \(s.title). Add it on praisecharts.com first."))
             } else {
-                notes.append("no chords (the chart isn't in your PraiseCharts library)")
+                notes.append(L10n.t("no chords (the chart isn't in your PraiseCharts library)"))
             }
         }
         if let k = key?.trimmingCharacters(in: .whitespaces), !k.isEmpty, Transpose.pitch(k.replacingOccurrences(of: "m", with: "")) != nil {
             p.playKey = k
-            notes.append("plays in \(k)")
+            notes.append(L10n.t("plays in \(k)"))
         }
         store.update(p)
         return Imported(presentation: p, notes: notes)
@@ -377,7 +377,7 @@ final class OneShotCallback: @unchecked Sendable {
         try await withCheckedThrowingContinuation { k in
             lock.lock(); continuation = k; lock.unlock()
             DispatchQueue.global().asyncAfter(deadline: .now() + seconds) { [weak self] in
-                self?.finish(.failure(PraiseCharts.Problem(message: "The PraiseCharts sign-in timed out. Try again.")))
+                self?.finish(.failure(PraiseCharts.Problem(message: L10n.t("The PraiseCharts sign-in timed out. Try again."))))
             }
         }
     }
@@ -398,7 +398,7 @@ final class OneShotCallback: @unchecked Sendable {
             var q: [String: String] = [:]
             for i in items { q[i.name] = i.value ?? "" }
             let ok = path.hasPrefix("/praisecharts/callback") && q["oauth_token"] != nil
-            let body = ok ? "<html><body style=\"font-family:-apple-system;padding:40px\"><h2>PraiseCharts is linked to Churchfront Screens.</h2><p>You can close this tab.</p></body></html>"
+            let body = ok ? "<html><body style=\"font-family:-apple-system;padding:40px\"><h2>PraiseCharts is linked to \(AppIdentity.name).</h2><p>You can close this tab.</p></body></html>"
                           : "<html><body>Not found</body></html>"
             let resp = "HTTP/1.1 \(ok ? "200 OK" : "404 Not Found")\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
             c.send(content: Data(resp.utf8), completion: .contentProcessed { _ in c.cancel() })
@@ -435,19 +435,19 @@ enum PraiseChartsTools {
         case "search":
             let q = (input["query"] as? String) ?? (input["song"] as? String) ?? ""
             let songs = try await PraiseCharts.search(q)
-            return Outcome(text: songs.isEmpty ? "Nothing on PraiseCharts for \(q)." : songs.map(\.line).joined(separator: "\n"))
+            return Outcome(text: songs.isEmpty ? L10n.t("Nothing on PraiseCharts for \(q).") : songs.map(\.line).joined(separator: "\n"))
         case "import":
-            guard let ref = (input["song"] as? String) ?? (input["query"] as? String) else { throw PraiseCharts.Problem(message: "Say which song.") }
+            guard let ref = (input["song"] as? String) ?? (input["query"] as? String) else { throw PraiseCharts.Problem(message: L10n.t("Say which song.")) }
             let s = try await PraiseCharts.find(ref)
             let r = try await PraiseCharts.importSong(s, key: input["key"] as? String)
             return Outcome(text: "\(r.presentation.name): " + r.notes.joined(separator: ", ") + ".", summary: "PraiseCharts: \(r.presentation.name)")
         case "chords":
-            guard let ref = (input["song"] as? String) ?? (input["presentation"] as? String) else { throw PraiseCharts.Problem(message: "Say which song.") }
+            guard let ref = (input["song"] as? String) ?? (input["presentation"] as? String) else { throw PraiseCharts.Problem(message: L10n.t("Say which song.")) }
             let s = try await PraiseCharts.find(ref)
             if let name = input["presentation"] as? String {
                 let want = ChordCharts.loose(name)
                 guard Store.shared.presentations.contains(where: { ChordCharts.loose($0.name) == want }) else {
-                    throw PraiseCharts.Problem(message: "There's no song called \(name) in the library.")
+                    throw PraiseCharts.Problem(message: L10n.t("There's no song called \(name) in the library."))
                 }
                 var s2 = s; s2.title = name
                 let r = try await PraiseCharts.importSong(s2, chords: true)
@@ -456,9 +456,9 @@ enum PraiseChartsTools {
             let r = try await PraiseCharts.importSong(s, chords: true)
             return Outcome(text: "\(r.presentation.name): " + r.notes.joined(separator: ", ") + ".", summary: "Chords: \(r.presentation.name)")
         default:
-            guard PraiseCharts.hasConsumer else { return Outcome(text: "PraiseCharts isn't set up: the consumer key and secret are missing (Settings, General, PraiseCharts).") }
-            guard PraiseCharts.signedIn else { return Outcome(text: "PraiseCharts isn't signed in. Someone signs in once under Settings, General, PraiseCharts.") }
-            return Outcome(text: "PraiseCharts is signed in: " + (try await PraiseCharts.accountName()))
+            guard PraiseCharts.hasConsumer else { return Outcome(text: L10n.t("PraiseCharts isn't set up: the consumer key and secret are missing (Settings, General, PraiseCharts).")) }
+            guard PraiseCharts.signedIn else { return Outcome(text: L10n.t("PraiseCharts isn't signed in. Someone signs in once under Settings, General, PraiseCharts.")) }
+            return Outcome(text: L10n.t("PraiseCharts is signed in: ") + (try await PraiseCharts.accountName()))
         }
     }
 }

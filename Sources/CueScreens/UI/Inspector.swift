@@ -23,7 +23,7 @@ struct Inspector: View {
 
     private var editBody: some View {
         VStack(spacing: 0) {
-            PanelHeader(title: "Outputs")   // the meter stands beside the previews now
+            PanelHeader(title: L10n.t("Outputs"))   // the meter stands beside the previews now
             // The previews' height drags, so a wide inspector can show them big.
             if ui.shows(.outputPreviews) {
                 // The grid's width is fixed from the space outside the scroll view, with room
@@ -95,7 +95,7 @@ struct Inspector: View {
                                 return true
                             }
                             .contextMenu { ScreenOrder.menu(s.id) }
-                            .help("\(s.name). Drag onto another screen to reorder them, or right-click to move it.")
+                            .help(L10n.t("\(s.name). Drag onto another screen to reorder them, or right-click to move it."))
                     }
                 }
             } else if let s = shown {
@@ -116,7 +116,7 @@ struct Inspector: View {
         if let s = screens.first(where: { $0.id.uuidString == outputsScreen }) { return s }
         let audience = screens.filter { $0.role == .audience }
         // A screen on real outputs before a network copy of it (NDI Side Screens).
-        let physical = audience.filter { s in if case .ndi = s.output { return false }; return s.output != .none }
+        let physical = audience.filter { s in switch s.output { case .ndi, .syphon, .none: return false; default: return true } }
         let named = physical.first { s in ["side", "main"].contains { s.name.lowercased().contains($0) } }
             ?? audience.first { s in s.output != .none && ["side", "main"].contains { s.name.lowercased().contains($0) } }
         return named ?? physical.first ?? audience.first { $0.output != .none } ?? audience.first ?? screens.first
@@ -134,7 +134,7 @@ struct Inspector: View {
                 }
             } label: {
                 HStack(spacing: 4) {
-                    Text(outputsShowAll ? "All screens" : (shown?.name ?? "Screen"))
+                    Text(outputsShowAll ? L10n.t("All screens") : (shown?.name ?? L10n.t("Screen")))
                         .font(Signal.sans(12, .semibold)).lineLimit(1)
                     Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
                     Spacer(minLength: 0)
@@ -145,7 +145,7 @@ struct Inspector: View {
                 .contentShape(Rectangle())
             }
             .menuStyle(.borderlessButton).menuIndicator(.hidden)
-            .help("Which screen to preview")
+            .help(L10n.t("Which screen to preview"))
             Button { outputsShowAll.toggle() } label: {
                 Image(systemName: outputsShowAll ? "rectangle" : "square.grid.2x2")
                     .font(.system(size: 12, weight: .semibold))
@@ -154,7 +154,7 @@ struct Inspector: View {
                     .background(RoundedRectangle(cornerRadius: 4).fill(outputsShowAll ? Signal.accentSoft : Signal.surfaceRaised))
             }
             .buttonStyle(.plain)
-            .help(outputsShowAll ? "Show one screen" : "Show every screen")
+            .help(outputsShowAll ? L10n.t("Show one screen") : L10n.t("Show every screen"))
         }
     }
 
@@ -182,13 +182,14 @@ struct Inspector: View {
 
     private func outputName(_ s: ScreenConfig) -> String {
         switch s.output {
-        case .none: "off"
-        case .window: "window"
-        case .display: "display"
-        case .decklink(_, _, let key): key ? "fill + key" : "SDI"
-        case .decklinkFillKey: "fill + key"
-        case .decklinkGroup(let t): "SDI × \(t.count)"
-        case .ndi(_, let alpha): alpha ? "NDI + alpha" : "NDI"
+        case .none: L10n.t("off")
+        case .window: L10n.t("window")
+        case .display: L10n.t("display")
+        case .decklink(_, _, let key): key ? L10n.t("fill + key") : "SDI"
+        case .decklinkFillKey: L10n.t("fill + key")
+        case .decklinkGroup(let t): L10n.t("SDI × \(t.count)")
+        case .ndi(_, let alpha): alpha ? L10n.t("NDI + alpha") : "NDI"
+        case .syphon: "Syphon"
         }
     }
 }
@@ -219,9 +220,9 @@ enum ScreenOrder {
     @ViewBuilder static func menu(_ id: UUID) -> some View {
         let screens = Store.shared.show.screens
         let i = screens.firstIndex { $0.id == id } ?? 0
-        Button("Move to first") { move(id, to: 0) }.disabled(i == 0)
-        Button("Move earlier") { move(id, to: i - 1) }.disabled(i == 0)
-        Button("Move later") { move(id, to: i + 1) }.disabled(i >= screens.count - 1)
-        Button("Move to last") { move(id, to: screens.count - 1) }.disabled(i >= screens.count - 1)
+        Button(L10n.t("Move to first")) { move(id, to: 0) }.disabled(i == 0)
+        Button(L10n.t("Move earlier")) { move(id, to: i - 1) }.disabled(i == 0)
+        Button(L10n.t("Move later")) { move(id, to: i + 1) }.disabled(i >= screens.count - 1)
+        Button(L10n.t("Move to last")) { move(id, to: screens.count - 1) }.disabled(i >= screens.count - 1)
     }
 }

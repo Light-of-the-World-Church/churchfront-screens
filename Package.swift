@@ -9,9 +9,11 @@ let package = Package(
         .executable(name: "cuescreens-mcp", targets: ["CueScreensMCP"]),
     ],
     targets: [
+        .target(name: "ScreensIdentity"),
         // The Claude connector: a stdio MCP server that forwards to the app.
         .executableTarget(
             name: "CueScreensMCP",
+            dependencies: ["ScreensIdentity"],
             path: "Sources/CueScreensMCP",
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
@@ -25,9 +27,16 @@ let package = Package(
         ),
         // NDI in and out, by loading the NDI runtime at run time (no SDK to build).
         .target(name: "NDIBridge", path: "Sources/NDIBridge"),
+        // Ours: Syphon out, from parts of the Syphon framework (BSD, Sources/SyphonBridge/Syphon/License.txt).
+        .target(
+            name: "SyphonBridge", path: "Sources/SyphonBridge",
+            exclude: ["Syphon/License.txt", "Syphon/README.md"],
+            cSettings: [.headerSearchPath("."), .unsafeFlags(["-include", "Cocoa/Cocoa.h", "-DSYPHONLOG(...)="])],
+            linkerSettings: [.linkedFramework("Cocoa"), .linkedFramework("IOSurface")]
+        ),
         .executableTarget(
             name: "CueScreens",
-            dependencies: ["DeckLinkBridge", "NDIBridge"],
+            dependencies: ["DeckLinkBridge", "NDIBridge", "SyphonBridge", "ScreensIdentity"],
             path: "Sources/CueScreens",
             swiftSettings: [.swiftLanguageMode(.v5)],
             linkerSettings: [

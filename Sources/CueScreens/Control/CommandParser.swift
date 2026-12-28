@@ -81,9 +81,10 @@ enum CommandParser {
         case "logo":
             return rest.isEmpty ? [.clearToLogo] : []
         case "bible", "scripture", "verse":
-            // bible John 3:16: make the passage's slides and show the first
-            guard let passages = try? Bible.kjv.passages(rest) else { return [] }
-            let p = BibleTools.save(Bible.kjv.presentation(passages), addToService: false)
+            // bible John 3:16: make the passage's slides and show the first. Ours: from the translation the church chose
+            let bible = BibleShelf.shared.current
+            guard let passages = try? bible.passages(rest) else { return [] }
+            let p = BibleTools.save(bible.presentation(passages), addToService: false)
             return [.triggerSlide(presentation: p.id, index: 0)]
         case "music", "audio":
             // music <playlist> | music next | music stop
@@ -201,6 +202,8 @@ enum CommandParser {
                     case .engineer:
                         ui.mode = .engineer
                         if !page.isEmpty, let p = UIState.EngineerPage.allCases.first(where: { $0.rawValue.lowercased().hasPrefix(page) }) { ui.engineerPage = p }
+                    case .scenes:
+                        ScenesDesk.shared.enabled = true; ui.mode = .scenes
                     }
                 } }
                 switch mode {

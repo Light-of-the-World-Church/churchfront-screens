@@ -83,7 +83,7 @@ final class PlaybackSync {
             let tcp = NWParameters.tcp
             tcp.allowLocalEndpointReuse = true
             let l = try NWListener(using: tcp, on: port)
-            l.service = NWListener.Service(name: Host.current().localizedName ?? "Churchfront Screens", type: "_cfsync._tcp")
+            l.service = NWListener.Service(name: Host.current().localizedName ?? AppIdentity.name, type: "_cfsync._tcp")
             l.newConnectionHandler = { [weak self] c in
                 // Another computer only when the operator allowed control from other computers (NetAccess).
                 guard NetAccess.allows(c.endpoint) else { c.cancel(); return }
@@ -92,8 +92,8 @@ final class PlaybackSync {
             l.stateUpdateHandler = { [weak self] st in
                 Task { @MainActor in
                     switch st {
-                    case .ready: self?.status = "Listening on \(port.rawValue)"
-                    case .failed(let e): self?.status = "Can't listen on \(port.rawValue): \(e.localizedDescription)"
+                    case .ready: self?.status = L10n.t("Listening on \(port.rawValue)")
+                    case .failed(let e): self?.status = L10n.t("Can't listen on \(port.rawValue): \(e.localizedDescription)")
                     default: break
                     }
                 }
@@ -159,7 +159,7 @@ final class PlaybackSync {
                 case .ready:
                     if !self.trusted.contains(id) {
                         guard NetAccess.allows(c) else {
-                            Live.shared.log("Sync: didn't connect to \(self.names[id] ?? "a playback app"), control from other computers is off or it isn't listed")
+                            Live.shared.log(L10n.t("Sync: didn't connect to \(self.names[id] ?? "a playback app"), control from other computers is off or it isn't listed"))
                             c.cancel()
                             return
                         }
@@ -247,7 +247,7 @@ final class PlaybackSync {
     func revalidate() {
         for (id, c) in connections where c.state == .ready && !NetAccess.allows(c) {
             trusted.remove(id)
-            Live.shared.log("Sync: disconnected \(names[id] ?? "a playback app"), no longer allowed by the access settings")
+            Live.shared.log(L10n.t("Sync: disconnected \(names[id] ?? "a playback app"), no longer allowed by the access settings"))
             c.cancel()
         }
     }
@@ -286,7 +286,7 @@ final class PlaybackSync {
         // A UDP sender's address can be faked, so UDP carries only where the music is (song, section, position).
         // Anything that acts on the screens directly ("cue", "command") must come over a TCP connection.
         if overUDP, Self.connectionOnly.contains(type) {
-            Live.shared.log("Churchfront Sync: ignored a \(type) message sent over UDP; it needs a TCP connection")
+            Live.shared.log(L10n.t("Churchfront Sync: ignored a \(type) message sent over UDP; it needs a TCP connection"))
             return
         }
         lastHeard = Date()
@@ -325,7 +325,7 @@ final class PlaybackSync {
             // and something else has been live since (Play over the countdown video did nothing until
             // Stop, because the song's first slide was remembered as shown). Mid-song, the operator's own choice
             // stands until the next slide is due.
-            if playing && !wasPlaying { lastAutoIndex = nil; Live.shared.log("Playback: \(song ?? "song") playing"); openForOperator() }
+            if playing && !wasPlaying { lastAutoIndex = nil; Live.shared.log(L10n.t("Playback: \(song ?? "song") playing")); openForOperator() }
             follow(force: jumped)
         case "section":
             if obj["song"] != nil || obj["title"] != nil { setSong(obj, quiet: true) }
@@ -376,7 +376,7 @@ final class PlaybackSync {
         if let l = Self.number(obj["length"]) { length = l }
         presentationID = named ?? match(title)
         if !quiet || changed {
-            Live.shared.log(presentationID == nil ? "Playback: \(title) isn't in the library" : "Playback: cued \(title)")
+            Live.shared.log(presentationID == nil ? L10n.t("Playback: \(title) isn't in the library") : L10n.t("Playback: cued \(title)"))
         }
         // Open it for the operator now if nothing else is on screen; else
         // when its track starts, so cueing the next song mid-song doesn't
@@ -488,7 +488,7 @@ final class PlaybackSync {
         if sections.isEmpty, section == nil { clearOtherSong(except: p.id) }
         if sections.isEmpty, section == nil, warnedUntimed != p.id {
             warnedUntimed = p.id
-            Live.shared.log("Playback: \(p.name) has no timing and no sections in the playback app, so its slides won't follow. Mark its sections in Churchfront Tracks (Sections, Detect from guide), time it from its audio here, or click its slides.")
+            Live.shared.log(L10n.t("Playback: \(p.name) has no timing and no sections in the playback app, so its slides won't follow. Mark its sections in Churchfront Tracks (Sections, Detect from guide), time it from its audio here, or click its slides."))
         }
         // Untimed: spread a section's slides across it.
         guard let name = section, let start = sectionStart, let end = sectionEnd, end > start,
@@ -554,7 +554,7 @@ final class PlaybackSync {
         let loose = starts.filter { base($0.group.name) == base(name) }
         let candidates = exact.isEmpty ? loose : exact
         guard !candidates.isEmpty else {
-            Live.shared.log("Playback: \(p.name) has no \(name)")
+            Live.shared.log(L10n.t("Playback: \(p.name) has no \(name)"))
             return
         }
         // The Nth time this section comes round, when the app numbers them;
@@ -613,14 +613,14 @@ final class PlaybackSync {
         } else if sections.contains(where: { !$0.slides.isEmpty }) {
             p = Self.build(title: title, artist: obj["artist"] as? String, key: obj["key"] as? String, sections: sections)
             presentationID = p.id
-            Live.shared.log("Playback: built \(title) from its lyrics")
+            Live.shared.log(L10n.t("Playback: built \(title) from its lyrics"))
         } else {
             return
         }
         guard p.timeline.isEmpty || p.timelineFromMap else {
             // Nothing to save: every save redraws all that shows the song (A3: 2.5 s stalls on each load,
             // since Director's every snapshot re-mapped and re-saved it).
-            if loggedKeeps != p.id { loggedKeeps = p.id; Live.shared.log("Playback: \(p.name) keeps its recorded timing") }
+            if loggedKeeps != p.id { loggedKeeps = p.id; Live.shared.log(L10n.t("Playback: \(p.name) keeps its recorded timing")) }
             return
         }
 
@@ -662,7 +662,7 @@ final class PlaybackSync {
         p.timelineFromMap = true
         Store.shared.update(p)
         lastAutoIndex = nil
-        Live.shared.log("Playback: timed \(p.name) from its map, \(matched) of \(sections.count) sections, \(cues.count) slide times")
+        Live.shared.log(L10n.t("Playback: timed \(p.name) from its map, \(matched) of \(sections.count) sections, \(cues.count) slide times"))
         // A map can arrive while the band finishes the last song: take the
         // screens only once this track plays.
         follow()

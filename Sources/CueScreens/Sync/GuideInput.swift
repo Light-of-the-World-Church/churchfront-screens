@@ -61,14 +61,14 @@ final class GuideInput {
                 guard self.hearing === h else { await h.cancel(); return }
                 self.running = true
                 let name = device.isEmpty ? "the default input" : (AudioInputs.inputs().first { $0.uid == device }?.name ?? "the chosen input")
-                self.status = "Listening to \(name), " + (channel == 0 ? "all channels" : "channel \(channel)")
-                Live.shared.log("Guide: \(self.status.prefix(1).lowercased() + self.status.dropFirst())")
+                self.status = L10n.t("Listening to \(name), ") + (channel == 0 ? "all channels" : L10n.t("channel \(channel)"))
+                Live.shared.log(L10n.t("Guide: \(self.status.prefix(1).lowercased() + self.status.dropFirst())"))
                 self.tick = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { _ in
                     MainActor.assumeIsolated { GuideInput.shared.check() }
                 }
             } catch {
-                self.status = "Can't hear the guide: \(error.localizedDescription)"
-                Live.shared.log("Guide: \(self.status)")
+                self.status = L10n.t("Can't hear the guide: \(error.localizedDescription)")
+                Live.shared.log(L10n.t("Guide: \(self.status)"))
                 await h.cancel()
                 if self.hearing === h { self.hearing = nil }
             }

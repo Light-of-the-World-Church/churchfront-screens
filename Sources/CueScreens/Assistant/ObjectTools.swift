@@ -28,6 +28,7 @@ enum ObjectTools {
         ("media", "media", "the media bin: files the app plays"),
         ("media_collection", "mediaCollections", "groups of media bin items (ids from media)"),
         ("media_folder", "mediaFolders", "folders on this Mac shown in the media and audio browser: path and name"),
+        ("slide_template", "slideTemplates", "whole-slide looks (ProPresenter's themes): name, folder and slide; apply_template puts one on a presentation"),
         ("playlist_folder", "playlistFolders", "folders in the playlist bin: name and playlist ids in order"),
     ]
     /// Single settings in show.json.
@@ -247,7 +248,8 @@ enum ObjectTools {
             list[i] = next
         } else {
             var next = obj
-            id = (next["id"] as? String).flatMap { UUID(uuidString: $0) == nil ? nil : $0 } ?? UUID().uuidString
+            // Canonical (upper case) form, as the library stores ids, so a lower case copy of one is caught below.
+            id = (next["id"] as? String).flatMap { UUID(uuidString: $0)?.uuidString } ?? UUID().uuidString
             if list.contains(where: { ($0["id"] as? String) == id }) { throw AssistantTools.ToolError(message: "A \(kind) with that id exists; give it as id to change it.") }
             next["id"] = id
             list.append(next)

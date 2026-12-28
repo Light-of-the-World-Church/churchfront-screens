@@ -93,6 +93,8 @@ struct OverlaySnapshot: Equatable {
     /// A test pattern on this screen: drawn over everything.
     var pattern: TestPatterns.Kind? = nil
     var screenName = ""
+    /// Ours: something on a slide showing comes and goes with a timer (it may be hidden just now).
+    var followsTimers = false
 
     /// The live feeds its objects fill with, for the output to hold while it shows them.
     @MainActor var feeds: [MediaRef] {
@@ -105,6 +107,7 @@ struct OverlaySnapshot: Equatable {
     @MainActor var ticks: Bool {
         let texts = [slide, announcement].compactMap { $0 }.flatMap { $0.slide.elements.map(\.text) }
             + props.flatMap { $0.elements.map(\.text) } + [message?.text ?? ""]
+        if [slide, announcement].compactMap({ $0 }).contains(where: \.slide.hasRules) || followsTimers { return true }     // ours: a timer may show or hide something
         return texts.contains { TextTokens.ticks($0) }
     }
 
@@ -123,6 +126,11 @@ struct OverlaySnapshot: Equatable {
                 if a.start == .onClick { end = (s.clicks.last ?? start).addingTimeInterval(a.duration + 0.05) }
                 until = max(until ?? end, end)
             }
+        }
+        // Ours: objects that come in on their own.
+        for s in [slide, announcement].compactMap({ $0 }) {
+            guard let start = s.start else { continue }
+            for a in s.slide.elements.compactMap(\.arrival) { until = max(until ?? .distantPast, a.settles(start, clicks: s.clicks)) }
         }
         if let l = leaving, let at = leftAt { until = max(until ?? .distantPast, at.addingTimeInterval(l.outLength + 0.05)) }
         // Live fills (a camera, NDI, a window, another screen) keep moving.
@@ -143,6 +151,7 @@ struct OverlaySnapshot: Equatable {
         let live = Live.shared, store = Store.shared
         let look = store.liveLook(for: screenID)
         var s = OverlaySnapshot(defaultTheme: store.defaultTheme)
+        var rules = false
         s.pattern = TestPatterns.shared.active[screenID]
         s.screenName = store.show.screens.first { $0.id == screenID }?.name ?? ""
         // What the media layer shows, as ScreenComposite works it out: a screen on a canvas shows the canvas's media.
@@ -151,13 +160,15 @@ struct OverlaySnapshot: Equatable {
         s.themeBackground = !(look.layers.contains(.media) && shownMedia != nil)
         if look.layers.contains(.slide), let ps = live.currentSlide, let p = live.presentation(for: live.slide),
            let lt = store.show.lowerThirds.first(where: { $0.id == look.lowerThirdID }), !ps.slide.flattened.elements.isEmpty {
-            s.slide = ShownSlide(slide: ps.slide.flattened, theme: store.theme(for: p), start: live.slideShownAt, lowerThird: lt)
+            s.slide = ShownSlide(slide: ps.slide.showing().flattened, theme: store.theme(for: p), start: live.slideShownAt, lowerThird: lt)
+            if ps.slide.hasRules { rules = true }
         } else if look.layers.contains(.slide), let ps = live.currentSlide, let p = live.presentation(for: live.slide),
            look.lowerThirdID == nil, look.themeID == nil || !ps.slide.flattened.elements.isEmpty {
             let theme: Theme
             if look.themeID != nil, let own = store.theme(p.streamThemeID) { theme = own }
             else { theme = store.theme(look.themeID).map { store.withBuild($0, of: p) } ?? store.theme(for: p) }
-            s.slide = ShownSlide(slide: look.themeID != nil ? ps.slide.flattened : ps.slide, theme: theme, start: live.slideShownAt, clicks: live.slideClicks)
+            s.slide = ShownSlide(slide: look.themeID != nil ? ps.slide.showing().flattened : ps.slide, theme: theme, start: live.slideShownAt, clicks: live.slideClicks)
+            if look.themeID != nil, ps.slide.hasRules { rules = true }
         }
         if look.layers.contains(.slide), look.themeID == nil, let cue = live.leftSlide, let ps = live.playSlide(cue), let p = live.presentation(for: cue) {
             let lt = store.show.lowerThirds.first { $0.id == look.lowerThirdID }
@@ -168,6 +179,11 @@ struct OverlaySnapshot: Equatable {
         }
         if look.layers.contains(.announcements), let ps = live.playSlide(live.announcement), let p = live.presentation(for: live.announcement) {
             s.announcement = ShownSlide(slide: ps.slide, theme: store.theme(for: p), start: live.announceShownAt)
+        }
+        s.followsTimers = rules || s.slide?.slide.hasRules == true || s.announcement?.slide.hasRules == true
+        if s.followsTimers {
+            if var shown = s.slide { shown.slide = shown.slide.showing(); s.slide = shown }
+            if var shown = s.announcement { shown.slide = shown.slide.showing(); s.announcement = shown }
         }
         if look.layers.contains(.props) { s.props = store.show.props.filter { live.props.contains($0.id) } }
         if look.layers.contains(.messages), let msg = live.message, let def = store.show.messages.first(where: { $0.id == msg.id }) {
@@ -181,31 +197,32 @@ struct OverlaySnapshot: Equatable {
 /// output lays them in frame by frame underneath).
 struct SnapshotOverlay: View {
     var snapshot: OverlaySnapshot
+    @Environment(\.wordsCanvas) private var words
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             Color.clear
             if let s = snapshot.leaving {
                 Group {
-                    if let lt = s.lowerThird { LowerThirdView(design: lt, words: s.slide.plainText) }
+                    if let lt = s.lowerThird { FitDesign { LowerThirdView(design: lt, words: s.slide.plainText) } }
                     else { OverlaySlideCanvas(slide: s.slide, theme: s.theme, videosBehind: true, themeBackground: false) }
                 }
                 .environment(\.buildStart, s.start).environment(\.buildEnd, snapshot.leftAt)
             }
             if let s = snapshot.slide, let lt = s.lowerThird {
-                LowerThirdView(design: lt, words: s.slide.plainText).environment(\.buildStart, s.start)
+                FitDesign { LowerThirdView(design: lt, words: s.slide.plainText) }.environment(\.buildStart, s.start)
             } else if let s = snapshot.slide { OverlaySlideCanvas(slide: s.slide, theme: s.theme, videosBehind: true, themeBackground: snapshot.themeBackground).environment(\.buildStart, s.start).environment(\.buildClicks, s.clicks) }
             if let s = snapshot.announcement { OverlaySlideCanvas(slide: s.slide, theme: s.theme, videosBehind: true, themeBackground: snapshot.themeBackground).environment(\.buildStart, s.start) }
             ForEach(snapshot.props) { prop in
-                ZStack(alignment: .topLeading) {
+                FitDesign { ZStack(alignment: .topLeading) {
                     ForEach(prop.elements) { e in ElementView(element: e, theme: snapshot.defaultTheme, useThemeBox: false, live: true) }
                 }
-                .frame(width: canvasSize.width, height: canvasSize.height, alignment: .topLeading)
+                .frame(width: canvasSize.width, height: canvasSize.height, alignment: .topLeading) }
             }
-            if let m = snapshot.message { ElementView(element: m, theme: snapshot.defaultTheme, useThemeBox: false) }
-            if let k = snapshot.pattern { TestPatternView(kind: k, screenName: snapshot.screenName) }
+            if let m = snapshot.message { FitDesign { ElementView(element: m, theme: snapshot.defaultTheme, useThemeBox: false) } }
+            if let k = snapshot.pattern { FitDesign { TestPatternView(kind: k, screenName: snapshot.screenName) } }
         }
-        .frame(width: canvasSize.width, height: canvasSize.height, alignment: .topLeading)
+        .frame(width: words.width, height: words.height, alignment: .topLeading)
         .clipped()
     }
 }
@@ -217,19 +234,28 @@ struct OverlaySlideCanvas: View {
     /// The output lays placed videos in itself, frame by frame, so they are left out here.
     var videosBehind = false
     var themeBackground = true
+    @Environment(\.wordsCanvas) private var words
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             if themeBackground {
                 if theme.background.a > 0 { theme.background.color }
-                if let m = theme.media { OverlayMediaView(media: m) }
+                if let m = theme.media {
+                    CoverDesign(size: words) { OverlayMediaView(media: m) }
+                    BackdropPanes(slide: slide, theme: theme) { CoverDesign(size: words) { OverlayMediaView(media: m) } }
+                }
             }
-            if let bg = slide.background { bg.color }
-            ForEach(slide.elements.filter { !(videosBehind && $0.kind == .media && $0.media?.kind == .video) }) { e in
-                ElementView(element: e, theme: theme, live: true)   // live: object fills show their source
+            FitDesign(design: slide.designSize) {
+                ZStack(alignment: .topLeading) {
+                    if let bg = slide.background { bg.color }
+                    ForEach(slide.elements.filter { !(videosBehind && $0.kind == .media && $0.media?.kind == .video) }) { e in
+                        ElementView(element: e, theme: theme, live: true)   // live: object fills show their source
+                    }
+                }
+                .frame(width: slide.designSize.width, height: slide.designSize.height, alignment: .topLeading)
             }
         }
-        .frame(width: canvasSize.width, height: canvasSize.height, alignment: .topLeading)
+        .frame(width: words.width, height: words.height, alignment: .topLeading)
     }
 }
 
@@ -253,6 +279,7 @@ enum StagePicture {
 /// its still frame, audio as nothing.
 struct OverlayMediaView: View {
     var media: MediaRef
+    @Environment(\.mediaCanvas) private var canvasSize
 
     var body: some View {
         switch media.kind {
@@ -264,7 +291,7 @@ struct OverlayMediaView: View {
             if let img = StillFrames.shared.image(for: media) { fill(img) }
         case .color:
             (RGBA(hex: media.path) ?? .black).color
-        case .audio, .camera, .ndi, .window:
+        case .audio, .camera, .ndi, .window, .web:
             EmptyView()
         }
     }
@@ -279,11 +306,11 @@ struct OverlayMediaView: View {
 @MainActor
 final class StillFrames {
     static let shared = StillFrames()
-    private var cache: [String: NSImage] = [:]
+    private let shelf = PictureShelf<String>(megabytes: 150)
     private var failed: Set<String> = []
 
     func image(for m: MediaRef) -> NSImage? {
-        if let i = cache[m.path] { return i }
+        if let i = shelf[m.path] { return i }
         if failed.contains(m.path) { return nil }
         let gen = AVAssetImageGenerator(asset: AVURLAsset(url: m.url))
         gen.appliesPreferredTrackTransform = true
@@ -294,7 +321,7 @@ final class StillFrames {
             return nil
         }
         let img = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
-        cache[m.path] = img
+        shelf.keep(img, as: m.path)
         return img
     }
 }

@@ -3,6 +3,7 @@ import Speech
 import AVFoundation
 import CoreAudio
 
+#if compiler(>=6.2)
 /// Hears the guide track: Apple's on-device speech recognition (macOS 26), the same as Time from audio, run
 /// continuously on one channel of an audio input. Words go out as they are heard, the recogniser's quick guesses
 /// first and its settled words after, so a call is known within a moment of being spoken. Nothing here knows about
@@ -78,7 +79,7 @@ final class GuideHearing: @unchecked Sendable {
         let t = Self.transcriber(live: true)
         if let req = try await AssetInventory.assetInstallationRequest(supporting: [t]) { try await req.downloadAndInstall() }
         guard let fmt = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [t]) else {
-            throw NSError(domain: "CueScreens", code: 1, userInfo: [NSLocalizedDescriptionKey: "Speech recognition has no audio format on this Mac"])
+            throw NSError(domain: "CueScreens", code: 1, userInfo: [NSLocalizedDescriptionKey: L10n.t("Speech recognition has no audio format on this Mac")])
         }
         let (stream, cont) = AsyncStream<AnalyzerInput>.makeStream()
         let a = SpeechAnalyzer(modules: [t])
@@ -163,16 +164,16 @@ final class GuideHearing: @unchecked Sendable {
         let input = e.inputNode
         if !deviceUID.isEmpty {
             guard var id = AudioInputs.deviceID(uid: deviceUID) else {
-                throw NSError(domain: "CueScreens", code: 2, userInfo: [NSLocalizedDescriptionKey: "The guide's audio input isn't connected"])
+                throw NSError(domain: "CueScreens", code: 2, userInfo: [NSLocalizedDescriptionKey: L10n.t("The guide's audio input isn't connected")])
             }
             if let unit = input.audioUnit {
                 let st = AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &id, UInt32(MemoryLayout<AudioDeviceID>.size))
-                if st != noErr { throw NSError(domain: "CueScreens", code: Int(st), userInfo: [NSLocalizedDescriptionKey: "Couldn't open the guide's audio input (\(st))"]) }
+                if st != noErr { throw NSError(domain: "CueScreens", code: Int(st), userInfo: [NSLocalizedDescriptionKey: L10n.t("Couldn't open the guide's audio input (\(st))")]) }
             }
         }
         let fmt = input.outputFormat(forBus: 0)
         guard fmt.channelCount > 0, fmt.sampleRate > 0 else {
-            throw NSError(domain: "CueScreens", code: 3, userInfo: [NSLocalizedDescriptionKey: "The guide's audio input has no channels (is microphone access allowed?)"])
+            throw NSError(domain: "CueScreens", code: 3, userInfo: [NSLocalizedDescriptionKey: L10n.t("The guide's audio input has no channels (is microphone access allowed?)")])
         }
         let meter = metersGuide
         input.installTap(onBus: 0, bufferSize: 1024, format: fmt) { [weak self] buf, _ in if meter { InputMeter.guide.add(buf) }; self?.push(buf, channel: channel) }
@@ -186,6 +187,32 @@ final class GuideHearing: @unchecked Sendable {
         engine = nil
     }
 }
+
+#else
+/// Built with tools older than Swift 6.2 (no macOS 26 SDK): speech recognition isn't in this build. Every caller
+/// already checks for macOS 26 first, so on the older systems these tools run on nothing here is ever reached.
+@available(macOS 26, *)
+final class GuideHearing: @unchecked Sendable {
+    typealias Heard = @Sendable (_ words: [GuideCalls.Word], _ final: Bool) -> Void
+    static let vocabulary: [String] = []
+    var contextWords: [String] = []
+    var onGuess: (@Sendable (_ text: String, _ audioEnd: Double) -> Void)?
+    var onLevel: (@Sendable (Float) -> Void)?
+    var metersGuide = true
+    var heardSeconds: Double { 0 }
+    private static var missing: NSError {
+        NSError(domain: "CueScreens", code: 4, userInfo: [NSLocalizedDescriptionKey: L10n.t("This copy was built without speech recognition (it needs the macOS 26 SDK)")])
+    }
+    static func hear(file url: URL) async throws -> [GuideCalls.Word] { throw missing }
+    func start(_ heard: @escaping Heard) async throws { throw Self.missing }
+    func push(_ buffer: AVAudioPCMBuffer, channel: Int) {}
+    func setVocabulary(_ words: [String]) async {}
+    func finish() async {}
+    func cancel() async {}
+    func startInput(deviceUID: String, channel: Int) throws { throw Self.missing }
+    func stopInput() {}
+}
+#endif
 
 /// Audio devices with inputs, for choosing where the guide comes in.
 enum AudioInputs {

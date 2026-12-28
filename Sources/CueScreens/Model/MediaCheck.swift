@@ -80,7 +80,7 @@ enum MediaCheck {
         for p in store.presentations { if let q = swapped(p) { store.update(q) } }
         if let s = swapped(store.show) { store.editShow { $0 = s } }
         cache[old] = nil; cache[new] = nil
-        Live.shared.log("Media: \((old as NSString).lastPathComponent) now from \((new as NSString).deletingLastPathComponent)")
+        Live.shared.log(L10n.t("Media: \((old as NSString).lastPathComponent) now from \((new as NSString).deletingLastPathComponent)"))
     }
 
     /// Moves a file into `folder` (a number added if the name is taken) and relinks it.

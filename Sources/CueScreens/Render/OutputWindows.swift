@@ -107,6 +107,7 @@ final class OutputWindows {
                 let now = OutputWindows.currentDisplays()
                 guard now != OutputWindows.shared.displaySignature else { return }
                 OutputWindows.shared.displaySignature = now
+                OutputWindows.shared.coverOperator = false   // a new set of displays: ask again by Reopen
                 OutputWindows.shared.sync(force: true)
             }
         }
@@ -121,12 +122,27 @@ final class OutputWindows {
 
     /// The display the operator window is on.
     static var operatorDisplay: DisplayInfo? {
-        guard let main = NSApp.windows.first(where: { $0.title == "Churchfront Screens" && $0.isVisible }),
+        guard let main = NSApp.windows.first(where: { $0.title == AppIdentity.name && $0.isVisible }),
               let s = main.screen else { return DisplayInfo.all().first { $0.isMain } }
         return DisplayInfo.all().first { DisplayInfo.screen(for: $0) == s }
     }
 
     var activeCount: Int { windows.count }
+
+    /// The operator asked for outputs on every display, theirs included (Reopen Output Windows, or
+    /// "Use this display" in Screen Setup). Off at launch and after any display change.
+    var coverOperator = false
+
+    /// The display kept for the operator: when the outputs would cover every connected display, the one
+    /// the operator works on stays free, so a laptop opened away from its other displays isn't taken over
+    /// by an output saved for its own screen. Nil when nothing needs holding back.
+    static func spareDisplay(wanted: Set<String>, connected: [String], operatorID: String?, cover: Bool) -> String? {
+        guard !cover, !connected.isEmpty, Set(connected).isSubset(of: wanted) else { return nil }
+        return operatorID ?? connected.first
+    }
+
+    /// The display `sync` last held back for the operator, for Screen Setup.
+    private(set) var spared: String?
 
     /// How many times `sync` ran, for FullScreenSelfTest.
     static var syncCount = 0
@@ -144,16 +160,23 @@ final class OutputWindows {
             windows = [:]; placed = [:]
             DeckLinkOutputs.shared.sync(screens: [])
             NDIOutputs.shared.sync(screens: [])
+            SyphonOutputs.shared.sync(screens: [])
             LightsShareOutputs.shared.sync(screens: [])
             return
         }
         let show = Live.shared.showScreens
         var keep = Set<UUID>()
         var claimed = Set<String>()       // one output per display
+        let wanted = Set(store.show.screens.compactMap { s -> String? in
+            guard s.enabled && show, case .display(let stored) = s.output else { return nil }
+            return DisplayInfo.find(stored)?.id
+        })
+        spared = Self.spareDisplay(wanted: wanted, connected: DisplayInfo.all().map(\.id),
+                                   operatorID: Self.operatorDisplay?.id, cover: coverOperator)
         for screen in store.show.screens where screen.enabled && show {
             switch screen.output {
             case .display(let stored):
-                guard let d = DisplayInfo.find(stored), !claimed.contains(d.id) else { continue }
+                guard let d = DisplayInfo.find(stored), !claimed.contains(d.id), d.id != spared else { continue }
                 claimed.insert(d.id)
                 keep.insert(screen.id)
                 let key = "display:\(d.id):\(d.frame)"
@@ -176,7 +199,7 @@ final class OutputWindows {
                     w.orderFront(nil)
                 }
                 windows[screen.id]?.title = screen.name
-            case .decklink, .decklinkFillKey, .decklinkGroup, .ndi, .none:
+            case .decklink, .decklinkFillKey, .decklinkGroup, .ndi, .syphon, .none:
                 break
             }
         }
@@ -189,6 +212,7 @@ final class OutputWindows {
         }
         DeckLinkOutputs.shared.sync(screens: show ? store.show.screens.filter(\.enabled) : [])
         NDIOutputs.shared.sync(screens: show ? store.show.screens.filter(\.enabled) : [])
+        SyphonOutputs.shared.sync(screens: show ? store.show.screens.filter(\.enabled) : [])
         // CueLights on this Mac sees the picture whether or not the outputs are on (with outputs off to
         // keep the laptop's screen free, CueLights' room view lost CueScreens's picture).
         LightsShareOutputs.shared.sync(screens: store.show.screens.filter(\.enabled))
@@ -241,7 +265,7 @@ final class OutputWindows {
         }
         // On a one-display Mac the operator window stays on top when the app opens, so the playlist and previews
         // are never hidden under the outputs. Reopen Output Windows brings them to the front.
-        if !front, let main = NSApp.windows.first(where: { $0.title == "Churchfront Screens" && $0.isVisible }) {
+        if !front, let main = NSApp.windows.first(where: { $0.title == AppIdentity.name && $0.isVisible }) {
             w.order(.below, relativeTo: main.windowNumber)
         } else {
             w.orderFront(nil)
@@ -309,7 +333,7 @@ struct IdentifyCard: View {
         VStack(spacing: 10) {
             Text("\(number)").font(Signal.sans(160, .bold)).foregroundStyle(Signal.accent)
             Text(name).font(Signal.heading).foregroundStyle(Signal.ink)
-            Text(role.isEmpty ? (isOperator ? "Operator screen" : "Not used") : role.uppercased())
+            Text(role.isEmpty ? (isOperator ? L10n.t("Operator screen") : L10n.t("Not used")) : role.uppercased())
                 .font(Signal.sans(14, .bold)).tracking(14 * 0.14)
                 .foregroundStyle(role.isEmpty ? Signal.inkSubtle : Signal.success)
         }
@@ -355,7 +379,7 @@ enum DisplayCheck {
             s.screens[j].output = o
         }
         OutputWindows.shared.sync(force: true)
-        Live.shared.log("Swapped the displays of \(Store.shared.show.screens.first { $0.id == a }?.name ?? "") and \(Store.shared.show.screens.first { $0.id == b }?.name ?? "")")
+        Live.shared.log(L10n.t("Swapped the displays of \(Store.shared.show.screens.first { $0.id == a }?.name ?? "") and \(Store.shared.show.screens.first { $0.id == b }?.name ?? "")"))
     }
 
     static var needsLook: Bool { !missing.isEmpty || !swappable.isEmpty }

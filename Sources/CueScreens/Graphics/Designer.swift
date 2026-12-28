@@ -89,7 +89,7 @@ enum Designer {
     private static func save(_ rep: NSBitmapImageRep, _ name: String) throws -> URL {
         try FileManager.default.createDirectory(at: graphicsDir, withIntermediateDirectories: true)
         let url = graphicsDir.appendingPathComponent(safeName(name) + ".png")
-        guard let data = rep.representation(using: .png, properties: [:]) else { throw DesignError("Couldn't make the image.") }
+        guard let data = rep.representation(using: .png, properties: [:]) else { throw DesignError(L10n.t("Couldn't make the image.")) }
         try data.write(to: url)
         return url
     }
@@ -319,7 +319,7 @@ enum Designer {
         for f in 0..<frames {
             while !input.isReadyForMoreMediaData { Thread.sleep(forTimeInterval: 0.002) }
             var pb: CVPixelBuffer?
-            guard let pool = adaptor.pixelBufferPool else { throw DesignError("The video writer didn't start.") }
+            guard let pool = adaptor.pixelBufferPool else { throw DesignError(L10n.t("The video writer didn't start.")) }
             CVPixelBufferPoolCreatePixelBuffer(nil, pool, &pb)
             guard let buf = pb else { continue }
             CVPixelBufferLockBaseAddress(buf, [])
@@ -390,7 +390,7 @@ enum Designer {
         let done = DispatchSemaphore(value: 0)
         writer.finishWriting { done.signal() }
         done.wait()
-        guard writer.status == .completed else { throw writer.error ?? DesignError("The loop didn't finish.") }
+        guard writer.status == .completed else { throw writer.error ?? DesignError(L10n.t("The loop didn't finish.")) }
         try FileManager.default.moveItem(at: tmp, to: url)
     }
 }

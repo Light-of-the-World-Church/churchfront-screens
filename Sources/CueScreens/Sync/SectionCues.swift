@@ -30,7 +30,7 @@ enum SectionCues {
         let sync = PlaybackSync.shared
         guard Store.shared.show.control.followPlayback else { return "slides don't follow (Sync panel)" }
         if sync.playing, !sync.directors.isEmpty || !sync.peers.isEmpty {
-            if !warnedPlaying { warnedPlaying = true; Live.shared.log("\(source): a playback app is playing and leads the slides, so its calls are left out") }
+            if !warnedPlaying { warnedPlaying = true; Live.shared.log(L10n.t("\(source): a playback app is playing and leads the slides, so its calls are left out")) }
             return "left to the playback app"
         }
         warnedPlaying = false
@@ -42,7 +42,7 @@ enum SectionCues {
         let target: String
         if let name {
             guard let g = GuideCalls.group(for: name, in: starts.map(\.group.name), after: at) else {
-                return "\(p.name) has no \(name)"
+                return L10n.t("\(p.name) has no \(name)")
             }
             target = g.name
         } else {

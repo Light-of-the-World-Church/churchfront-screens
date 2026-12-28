@@ -28,11 +28,11 @@ final class MIDIService {
 
         var text: String {
             switch kind {
-            case .noteOn where value == 0: return "Note off  ch \(channel)  note \(number)"
-            case .noteOn: return "Note on  ch \(channel)  note \(number)  vel \(value)"
-            case .noteOff: return "Note off  ch \(channel)  note \(number)"
-            case .controlChange: return "CC  ch \(channel)  cc \(number)  value \(value)"
-            case .programChange: return "Program  ch \(channel)  program \(number)"
+            case .noteOn where value == 0: return L10n.t("Note off  ch \(channel)  note \(number)")
+            case .noteOn: return L10n.t("Note on  ch \(channel)  note \(number)  vel \(value)")
+            case .noteOff: return L10n.t("Note off  ch \(channel)  note \(number)")
+            case .controlChange: return L10n.t("CC  ch \(channel)  cc \(number)  value \(value)")
+            case .programChange: return L10n.t("Program  ch \(channel)  program \(number)")
             }
         }
     }
@@ -81,7 +81,7 @@ final class MIDIService {
         var c = MIDIClientRef()
         var err = MIDIClientCreateWithBlock("CueScreens" as CFString, &c, MIDIService.notifyBlock())
         guard err == noErr else {
-            status = "CoreMIDI error \(err)"
+            status = L10n.t("CoreMIDI error \(err)")
             Live.shared.log("MIDI: could not start CoreMIDI (\(err))")
             return false
         }
@@ -125,7 +125,7 @@ final class MIDIService {
             }
         }
         connectedNames = names
-        status = names.isEmpty ? "No MIDI sources" : "Listening to \(names.count) source\(names.count == 1 ? "" : "s")"
+        status = names.isEmpty ? "No MIDI sources" : L10n.t("Listening to \(names.count) source\(names.count == 1 ? "" : "s")")
         ControlServices.shared.setStatus("MIDI", status)
     }
 

@@ -66,8 +66,8 @@ final class Backups {
             try Data(note.utf8).write(to: dest.appendingPathComponent("note.txt"))
             lastError = nil
         } catch {
-            lastError = "The backup could not be made: \(error.localizedDescription)"
-            Live.shared.log("Library: \(lastError!)")
+            lastError = L10n.t("The backup could not be made: \(error.localizedDescription)")
+            Live.shared.log(L10n.t("Library: \(lastError!)"))
             try? fm.removeItem(at: dest)
             return nil
         }
@@ -109,9 +109,9 @@ final class Backups {
     /// Puts a backup in place of the library: a backup of now first, then one undo step.
     func restore(_ e: Entry) throws {
         let snap = try Self.read(e)
-        backUp(note: "before restoring \(e.id)")
-        Store.shared.restoreLibrary(snap, name: "Restore backup")
-        Live.shared.log("Library: restored the backup from \(e.id)")
+        backUp(note: L10n.t("before restoring \(e.id)"))
+        Store.shared.restoreLibrary(snap, name: L10n.t("Restore backup"))
+        Live.shared.log(L10n.t("Library: restored the backup from \(e.id)"))
         refresh()
     }
 }

@@ -44,7 +44,7 @@ extension Action {
         case .sendMIDI: return nil
         case .next, .previous, .nextItem, .previousItem, .triggerSlide, .triggerPlaylistItem, .triggerGroup,
              .clearAll, .clear, .clearToLogo, .setLook, .setStageLayout, .macro, .toggleProp, .showMessage,
-             .hideMessage, .stageMessage, .hideStageMessage, .startTimer, .stopTimer, .resetTimer, .playMedia,
+             .hideMessage, .stageMessage, .hideStageMessage, .startTimer, .stopTimer, .resetTimer, .startTimerFrom, .playMedia,
              .canvasMedia, .spanCanvas, .playAudioPlaylist, .nextTrack, .stopAudio, .pauseMedia, .resumeMedia,
              .wait, .showMode:
             return nil

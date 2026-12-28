@@ -38,17 +38,29 @@ final class Connector {
         c?.answer(ok)
     }
 
-    /// The Claude app is installed and has the Churchfront Screens connector
-    /// ("churchfront-screens", or "cuescreens" from before the rename).
-    static var claudeAppReady: Bool {
-        guard NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.anthropic.claudefordesktop") != nil else { return false }
-        let ext = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/Claude/Claude Extensions")
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: ext.path)) ?? []
-        return names.contains { let n = $0.lowercased(); return n.contains("churchfront-screens") || n.contains("cuescreens") }
+    /// Ours: how the connector stands in the Claude app on this Mac. The name looked for is our connector's own (Connector/manifest.json): the
+    /// original looked for its old names, and said "Not added" beside a connector that worked.
+    enum Standing { case missing, off, old, added }
+
+    static var standing: Standing {
+        guard NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.anthropic.claudefordesktop") != nil else { return .missing }
+        return standing(in: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Claude"))
     }
 
-    static var connectorFile: URL? { Bundle.main.url(forResource: "CueScreens", withExtension: "mcpb") }
+    static func standing(in claude: URL) -> Standing {
+        func json(_ u: URL) -> [String: Any]? { (try? Data(contentsOf: u)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } }
+        let ext = claude.appendingPathComponent("Claude Extensions")
+        let mine = ((try? FileManager.default.contentsOfDirectory(atPath: ext.path)) ?? []).filter {
+            json(ext.appendingPathComponent($0 + "/manifest.json"))?["name"] as? String == AppIdentity.connector
+        }
+        guard !mine.isEmpty else { return .missing }
+        // Claude keeps the switch beside it; with no word there it is on.
+        let on = mine.contains { json(claude.appendingPathComponent("Claude Extensions Settings/\($0).json"))?["isEnabled"] as? Bool != false }
+        guard on else { return .off }
+        return mine.contains { json(ext.appendingPathComponent($0 + "/manifest.json"))?["version"] as? String == AppIdentity.connectorVersion } ? .added : .old
+    }
+
+    static var connectorFile: URL? { Bundle.main.url(forResource: AppIdentity.latin, withExtension: "mcpb") }
 
     /// Saves a Claude API key (for slides from audio) after checking it with Anthropic
     /// (listing models costs nothing). Returns a plain sentence for the operator.
@@ -86,7 +98,7 @@ final class Connector {
 
     /// What Claude reads when the connector starts.
     static let instructions = """
-    These tools run Churchfront Screens, a church presentation app open on this Mac. Act as its producer: church staff and volunteers talk to you instead of clicking through menus. You set up Sunday: songs, sermon slides, announcements, the service order, themes, graphics, screens and looks. During a service you run the screens when asked.
+    These tools run \(AppIdentity.name), a church presentation app open on this Mac. Act as its producer: church staff and volunteers talk to you instead of clicking through menus. You set up Sunday: songs, sermon slides, announcements, the service order, themes, graphics, screens and looks. During a service you run the screens when asked.
 
     How the app works:
     - A presentation is a song, message (sermon), announcement loop, scripture reading or other. It has groups (Verse 1, Chorus, Bridge, Title, Scripture, Point 1) and each group has slides. An arrangement is the order groups are sung in, repeats included.
@@ -95,7 +107,7 @@ final class Connector {
     - Themes set the font, size, color and text box on a 1920 by 1080 canvas. Lyrics themes usually have a transparent background (#00000000) so they sit over the media layer.
     - Anything the friendly tools don't reach (stage layouts, props, lower thirds, macros with MIDI, OSC and network sends, mappings, audio playlists, every theme field, slide elements, the show profile) is read with get_object and changed with set_object or delete_object. Read first and keep the ids. During a service, add or move one item with edit_playlist, never by resending the whole playlist; what is on screen stays put. Every change can be taken back with undo.
     - Canvases are media surfaces of any size (5760 by 1080 across three LED walls, say). A screen on a canvas shows its part of the canvas's media; words and overlays still come from the screen's look. A canvas plays its own media (live command: canvas <canvas> <media name>) or, with none, the main media layer stretched across it (canvas <canvas> clear). A screen's own media, apart from the rest, is a canvas just for that screen.
-    - Churchfront Screens is part of the Churchfront App Suite: Churchfront Cues runs the show's cues, Churchfront Lights runs the lights and follows what Churchfront Screens shows (song sections, and the screens' pictures for its lights to follow). Playback apps can drive Churchfront Screens through Churchfront Sync or ProPresenter's network API.
+    - \(AppIdentity.name) is built on Churchfront Screens and works with the Churchfront apps where a church has them: Churchfront Cues runs the show's cues, Churchfront Lights runs the lights and follows what \(AppIdentity.name) shows (song sections, and the screens' pictures for its lights to follow). Playback apps can drive \(AppIdentity.name) through Churchfront Sync or ProPresenter's network API.
 
     How to work:
     - Read as little as the job needs: get_now for "this slide", the open presentation and what's live; get_show for a short summary (its section option gives one part in full); search_library to find a song. Reuse songs already in the library before making new ones, and match names loosely (a song may be saved with different punctuation).
@@ -117,7 +129,7 @@ final class Connector {
     - Scripture: the King James Version is built in (bible tool). For a reading, make its slides with bible; in a sermon, keep readings as reference-only slides with the text in the notes. For any other translation, use the text the pastor provides.
     - Playback: when the band runs tracks from the Churchfront playback app, slides follow it (playback tool). A song map from the app times every slide; a timing recorded by hand wins. A camera or capture card goes on the media layer with set_slide_media or the live command "camera <name>".
     - Don't change what is live on the screens unless the operator asks. When they ask, use the live tool right away and keep your reply to a few words.
-    - Deleting asks the operator to confirm in Churchfront Screens. Say so, and wait for their answer.
+    - Deleting asks the operator to confirm in \(AppIdentity.name). Say so, and wait for their answer.
 
     Song lyrics and copyright:
     - You may write out lyrics only for songs in the public domain (traditional hymns such as Amazing Grace, Holy Holy Holy, It Is Well, Come Thou Fount, Be Thou My Vision). Many modern arrangements of hymns add copyrighted choruses; leave those parts out unless the operator provides them.
@@ -138,8 +150,8 @@ private struct ConnectorConfirmations: ViewModifier {
         content.alert("Claude is asking", isPresented: Binding(get: { connector.confirmation != nil },
                                                                 set: { if !$0, connector.confirmation != nil { connector.answer(false) } }),
                       presenting: connector.confirmation) { _ in
-            Button("Allow") { connector.answer(true) }
-            Button("Don't allow", role: .cancel) { connector.answer(false) }
+            Button(L10n.t("Allow")) { connector.answer(true) }
+            Button(L10n.t("Don't allow"), role: .cancel) { connector.answer(false) }
         } message: { c in
             Text(c.question)
         }

@@ -86,7 +86,7 @@ final class SoftLoop: @unchecked Sendable {
         lock.lock(); rendering.remove(path); if ok { ready[path] = out.path }; lock.unlock()
         let name = (path as NSString).lastPathComponent
         await MainActor.run {
-            Live.shared.log(ok ? "Soft loop ready: \(name) (used from its next start)" : "Soft loop: couldn't make \(name); it plays as it is")
+            Live.shared.log(ok ? L10n.t("Soft loop ready: \(name) (used from its next start)") : L10n.t("Soft loop: couldn't make \(name); it plays as it is"))
         }
     }
 
@@ -154,7 +154,14 @@ final class SoftLoop: @unchecked Sendable {
             try? FileManager.default.removeItem(at: tmp)
             guard let ex = AVAssetExportSession(asset: comp, presetName: AVAssetExportPresetHighestQuality) else { return false }
             ex.videoComposition = vc
+            // Our build (Command Line Tools 16): the back-deployed export(to:as:) needs the macOS 26 SDK.
+            #if compiler(>=6.2)
             try await ex.export(to: tmp, as: .mp4)
+            #else
+            ex.outputURL = tmp; ex.outputFileType = .mp4
+            await ex.export()
+            guard ex.status == .completed else { return false }
+            #endif
             try? FileManager.default.removeItem(at: out)
             try FileManager.default.moveItem(at: tmp, to: out)
             return true

@@ -91,7 +91,7 @@ import Network
     nonisolated static func stream(host: String, port: Int, data: Data, label: String) {
         let h = host.trimmingCharacters(in: .whitespaces)
         guard !h.isEmpty, let p = Outbound.port(port) else {
-            controlLog("\(label): \(host):\(port) is not a valid address")
+            controlLog(L10n.t("\(label): \(host):\(port) is not a valid address"))
             return
         }
         let conn = NWConnection(host: NWEndpoint.Host(h), port: p, using: .tcp)
@@ -99,11 +99,11 @@ import Network
             switch state {
             case .ready:
                 conn.send(content: data, completion: .contentProcessed { err in
-                    if let err { controlLog("\(label) \(h):\(port): send failed, \(err.localizedDescription)") }
+                    if let err { controlLog(L10n.t("\(label) \(h):\(port): send failed, \(NetWords.of(err))")) }
                     conn.cancel()
                 })
             case .waiting(let err), .failed(let err):
-                controlLog("\(label) \(h):\(port): could not connect, \(err.localizedDescription)")
+                controlLog(L10n.t("\(label) \(h):\(port): could not connect, \(NetWords.of(err))"))
                 conn.cancel()
             case .cancelled:
                 conn.stateUpdateHandler = nil
@@ -117,7 +117,7 @@ import Network
             case .cancelled, .failed: break
             case .ready: conn.cancel()
             default:
-                controlLog("\(label) \(h):\(port): timed out")
+                controlLog(L10n.t("\(label) \(h):\(port): timed out"))
                 conn.cancel()
             }
         }
@@ -126,7 +126,7 @@ import Network
     nonisolated static func datagram(host: String, port: Int, data: Data, label: String) {
         let h = host.trimmingCharacters(in: .whitespaces)
         guard !h.isEmpty, let p = Outbound.port(port) else {
-            controlLog("\(label): \(host):\(port) is not a valid address")
+            controlLog(L10n.t("\(label): \(host):\(port) is not a valid address"))
             return
         }
         let conn = NWConnection(host: NWEndpoint.Host(h), port: p, using: .udp)
@@ -134,11 +134,11 @@ import Network
             switch state {
             case .ready:
                 conn.send(content: data, completion: .contentProcessed { err in
-                    if let err { controlLog("\(label) \(h):\(port): send failed, \(err.localizedDescription)") }
+                    if let err { controlLog(L10n.t("\(label) \(h):\(port): send failed, \(NetWords.of(err))")) }
                     conn.cancel()
                 })
             case .waiting(let err), .failed(let err):
-                controlLog("\(label) \(h):\(port): \(err.localizedDescription)")
+                controlLog("\(label) \(h):\(port): \(NetWords.of(err))")
                 conn.cancel()
             case .cancelled:
                 conn.stateUpdateHandler = nil
@@ -153,7 +153,7 @@ import Network
     nonisolated static func request(method: String, url: String, body: String) {
         guard let u = URL(string: url.trimmingCharacters(in: .whitespaces)),
               let scheme = u.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
-            controlLog("HTTP: \"\(url)\" is not a valid address")
+            controlLog(L10n.t("HTTP: \"\(url)\" is not a valid address"))
             return
         }
         var req = URLRequest(url: u, timeoutInterval: 10)
@@ -170,7 +170,7 @@ import Network
             if let error {
                 controlLog("HTTP \(label): \(error.localizedDescription)")
             } else if let r = response as? HTTPURLResponse, !(200..<300).contains(r.statusCode) {
-                controlLog("HTTP \(label): status \(r.statusCode)")
+                controlLog(L10n.t("HTTP \(label): status \(r.statusCode)"))
             }
         }.resume()
     }

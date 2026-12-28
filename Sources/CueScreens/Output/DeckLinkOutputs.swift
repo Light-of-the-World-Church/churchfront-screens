@@ -34,7 +34,7 @@ final class DeckLinkOutputs {
     private(set) var running: [UUID: String] = [:]
 
     /// The device's name, or "Blackmagic <n>" when it isn't connected.
-    func name(_ index: Int) -> String { devices.first { $0.index == index }?.name ?? "Blackmagic \(index + 1)" }
+    func name(_ index: Int) -> String { devices.first { $0.index == index }?.name ?? L10n.t("Blackmagic \(index + 1)") }
 
     /// True when the output sends anything to that device.
     static func uses(_ t: OutputTarget, _ index: Int) -> Bool {
@@ -109,7 +109,7 @@ final class DeckLinkOutputs {
         for i in 0..<n {
             var buf = [CChar](repeating: 0, count: 256)
             let name = dlb_device_name(Int32(i), &buf, Int32(buf.count)) != 0
-                ? String(cString: buf) : "DeckLink \(i + 1)"
+                ? String(cString: buf) : L10n.t("DeckLink \(i + 1)")
             let keys = dlb_supports_keying(Int32(i)) != 0
             var pbuf = [CChar](repeating: 0, count: 128)
             let profile = !keys && dlb_keying_profile(Int32(i), &pbuf, Int32(pbuf.count)) != 0 ? String(cString: pbuf) : nil
@@ -124,7 +124,7 @@ final class DeckLinkOutputs {
         func want(_ k: Key, _ c: Config, _ s: ScreenConfig) {
             let uses = [c.device] + (c.keyDevice.map { [$0] } ?? [])
             if let taken = uses.first(where: { claimed.contains($0) }) {
-                lastError = "\(s.name): \(name(taken)) is already used by another screen."
+                lastError = L10n.t("\(s.name): \(name(taken)) is already used by another screen.")
                 return
             }
             claimed.formUnion(uses)
@@ -159,7 +159,7 @@ final class DeckLinkOutputs {
         for (k, config) in wanted.sorted(by: { ($0.key.screen.uuidString, $0.key.tile) < ($1.key.screen.uuidString, $1.key.tile) })
         where outputs[k] == nil && failed[k] == nil {
             let screenName = screens.first { $0.id == k.screen }?.name ?? "Screen"
-            open(k, config, name: k.tile >= 0 ? "\(screenName) part \(k.tile + 1)" : screenName)
+            open(k, config, name: k.tile >= 0 ? L10n.t("\(screenName) part \(k.tile + 1)") : screenName)
         }
         publish()
     }
@@ -179,7 +179,7 @@ final class DeckLinkOutputs {
         closeAll()
         let ok = dlb_activate_keying_profile(Int32(device)) != 0
         if ok {
-            Live.shared.log("DeckLink: switched to its keying profile. Its connectors are numbered again; check each screen's output.")
+            Live.shared.log(L10n.t("DeckLink: switched to its keying profile. Its connectors are numbered again; check each screen's output."))
             lastError = nil
         } else {
             lastError = Self.bridgeError()
@@ -203,12 +203,12 @@ final class DeckLinkOutputs {
 
     private func open(_ k: Key, _ config: Config, name: String) {
         guard builtWithSDK else {
-            lastError = "\(name): DeckLink output is not built into this copy of Churchfront Screens. See Vendor/DeckLinkSDK/README.md."
+            lastError = L10n.t("\(name): DeckLink output is not built into this copy of \(AppIdentity.name). See Vendor/DeckLinkSDK/README.md.")
             failed[k] = config
             return
         }
         guard available else {
-            lastError = "\(name): the Blackmagic Desktop Video driver is not installed or no device is connected."
+            lastError = L10n.t("\(name): the Blackmagic Desktop Video driver is not installed or no device is connected.")
             failed[k] = config
             return
         }
@@ -217,10 +217,10 @@ final class DeckLinkOutputs {
             guard let handle = dlb_open(Int32(device), config.mode, keyer ? 1 : 0, &w, &h) else {
                 var why = Self.bridgeError()
                 if keyer, let p = devices.first(where: { $0.index == device })?.keyingProfile {
-                    why += " Its \(p) profile can key: use Keying profile in Screens, or send fill and key to two outputs."
+                    why += L10n.t(" Its \(p) profile can key: use Keying profile in Screens, or send fill and key to two outputs.")
                 }
                 lastError = "\(name): \(why)"
-                Live.shared.log("DeckLink: \(name) did not open: \(why)")
+                Live.shared.log(L10n.t("DeckLink: \(name) did not open: \(why)"))
                 return nil
             }
             return (handle, Int(w), Int(h))
@@ -229,7 +229,7 @@ final class DeckLinkOutputs {
         let w: Int, h: Int
         if let keyDevice = config.keyDevice {
             guard keyDevice != config.device else {
-                lastError = "\(name): fill and key need two different outputs."
+                lastError = L10n.t("\(name): fill and key need two different outputs.")
                 failed[k] = config
                 return
             }
@@ -243,24 +243,24 @@ final class DeckLinkOutputs {
             (w, h) = (one.1, one.2)
         }
         if let p = config.placement, FrameCompositor.usable(p, frameWidth: CGFloat(w), frameHeight: CGFloat(h)) == nil {
-            Live.shared.log("DeckLink: \(name): the part \(Int(p.region.width)) × \(Int(p.region.height)) doesn't fit a \(w) × \(h) signal or its screen; sending the whole screen scaled instead.")
+            Live.shared.log(L10n.t("DeckLink: \(name): the part \(Int(p.region.width)) × \(Int(p.region.height)) doesn't fit a \(w) × \(h) signal or its screen; sending the whole screen scaled instead."))
         }
         let rate = Self.modeInfo(config.mode)?.rate ?? 30
         let comp = FrameCompositor(screenID: k.screen, width: w, height: h, frameRate: rate, keying: config.keying, placement: config.placement)
         comp.add(sink)
         comp.start()
         outputs[k] = Output(config: config, compositor: comp, sink: sink)
-        func label(_ i: Int) -> String { devices.first { $0.index == i }?.name ?? "DeckLink \(i + 1)" }
+        func label(_ i: Int) -> String { devices.first { $0.index == i }?.name ?? L10n.t("DeckLink \(i + 1)") }
         if let keyDevice = config.keyDevice {
-            status[k] = "fill \(label(config.device)) · key \(label(keyDevice)) · \(Self.modeTitle(config.mode))"
+            status[k] = L10n.t("fill \(label(config.device)) · key \(label(keyDevice)) · \(Self.modeTitle(config.mode))")
         } else if let p = config.placement {
             let r = p.region
-            status[k] = "\(label(config.device)) · \(Self.modeTitle(config.mode)) · \(Int(r.width)) × \(Int(r.height)) from \(Int(r.minX)), \(Int(r.minY))"
+            status[k] = L10n.t("\(label(config.device)) · \(Self.modeTitle(config.mode)) · \(Int(r.width)) × \(Int(r.height)) from \(Int(r.minX)), \(Int(r.minY))")
         } else {
             status[k] = "\(label(config.device)) · \(Self.modeTitle(config.mode))" + (config.keyer ? " · fill and key" : "")
         }
         lastError = nil
-        Live.shared.log("DeckLink: \(name) on \(status[k] ?? label(config.device))")
+        Live.shared.log(L10n.t("DeckLink: \(name) on \(status[k] ?? label(config.device))"))
     }
 
     private func close(_ k: Key, _ out: Output) {
@@ -275,7 +275,7 @@ final class DeckLinkOutputs {
         var buf = [CChar](repeating: 0, count: 512)
         dlb_last_error(&buf, Int32(buf.count))
         let s = String(cString: buf)
-        return s.isEmpty ? "unknown DeckLink error" : s
+        return s.isEmpty ? L10n.t("unknown DeckLink error") : s
     }
 }
 
@@ -307,7 +307,7 @@ final class DeckLinkSink: FrameSink, Closable, @unchecked Sendable {
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated {
                         DeckLinkOutputs.shared.lastError = msg
-                        Live.shared.log("DeckLink: \(msg)")
+                        Live.shared.log(L10n.t("DeckLink: \(msg)"))
                     }
                 }
             }
@@ -351,7 +351,7 @@ final class FillKeySink: FrameSink, Closable, @unchecked Sendable {
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated {
                         DeckLinkOutputs.shared.lastError = msg
-                        Live.shared.log("DeckLink: \(msg)")
+                        Live.shared.log(L10n.t("DeckLink: \(msg)"))
                     }
                 }
             }

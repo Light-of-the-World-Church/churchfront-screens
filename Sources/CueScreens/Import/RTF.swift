@@ -103,7 +103,8 @@ enum RTF {
 
     /// The style of the first run that holds words. Sizes are in the source's
     /// points; `scale` converts them to the 1920 by 1080 canvas.
-    static func style(_ a: NSAttributedString, scale: Double = 1) -> TextStyle? {
+    /// `exact` (ours) also keeps the font's own face, unrounded size, letter spacing and line heights.
+    static func style(_ a: NSAttributedString, scale: Double = 1, exact: Bool = false) -> TextStyle? {
         guard a.length > 0 else { return nil }
         let ns = a.string as NSString
         var at = 0
@@ -141,7 +142,39 @@ enum RTF {
                                        b: Double(oc.blueComponent), a: Double(oc.alphaComponent))
             }
         }
+        if exact {
+            if let f = attrs[.font] as? NSFont { st.face = f.fontName; st.size = max(1, Double(f.pointSize) * scale) }
+            if attrs[.foregroundColor] == nil { st.color = .black }
+            st.tracking = ((attrs[.kern] as? NSNumber)?.doubleValue ?? 0) * scale
+            if let p = attrs[.paragraphStyle] as? NSParagraphStyle {
+                st.justified = align(p) == .justified
+                if p.lineHeightMultiple > 0 { st.lineHeight = Double(p.lineHeightMultiple) }
+                st.paragraphSpacing = Double(p.paragraphSpacing) * scale
+            }
+            if let w = attrs[.strokeWidth] as? NSNumber, w.doubleValue != 0 { st.outline = abs(w.doubleValue) * st.size / 200 }   // half of it lies outside the letters
+            if let sh = attrs[.shadow] as? NSShadow, let c = sh.shadowColor?.usingColorSpace(.sRGB) {
+                var own = TextShadow()
+                own.color = RGBA(r: Double(c.redComponent), g: Double(c.greenComponent), b: Double(c.blueComponent), a: Double(c.alphaComponent))
+                own.blur = Double(sh.shadowBlurRadius) * scale / 2; own.x = Double(sh.shadowOffset.width) * scale; own.y = -Double(sh.shadowOffset.height) * scale
+                st.shadowStyle = own
+            }
+        }
         return st
+    }
+
+    static func align(_ p: NSParagraphStyle) -> RunAlign {
+        switch p.alignment { case .right: .trailing; case .center: .center; case .justified: .justified; default: .leading }
+    }
+
+    /// How far a run is raised above its line, in points: its own offset, and what AppKit adds for a superscript.
+    static func lift(_ attrs: [NSAttributedString.Key: Any]) -> Double {
+        let own = (attrs[.baselineOffset] as? NSNumber)?.doubleValue ?? 0
+        guard let n = (attrs[.superscript] as? NSNumber)?.intValue, n != 0, let f = attrs[.font] as? NSFont else { return own }
+        let text = NSTextStorage(string: "11", attributes: [.font: f])
+        text.addAttribute(.superscript, value: n, range: NSRange(location: 1, length: 1))
+        let m = NSLayoutManager(), c = NSTextContainer(size: CGSize(width: 1e5, height: 1e5))
+        text.addLayoutManager(m); m.addTextContainer(c); m.ensureLayout(for: c)
+        return own + Double(m.location(forGlyphAt: 0).y - m.location(forGlyphAt: 1).y)
     }
 
     /// 100 to 900, from the font's own weight trait, or its name.

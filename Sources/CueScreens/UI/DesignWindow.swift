@@ -55,19 +55,19 @@ struct DesignView: View {
                 case .look(let id):
                     if let i = store.show.looks.firstIndex(where: { $0.id == id }) {
                         LookEditor(look: store.showBinding.looks[i])
-                    } else { empty("Choose a look, or add one with +") }
+                    } else { empty(L10n.t("Choose a look, or add one with +")) }
                 case .themes(let id):
                     if let i = store.show.themes.firstIndex(where: { $0.id == id }) {
                         ThemeEditor(theme: store.showBinding.themes[i])
-                    } else { empty("Choose a theme, or add one with +") }
+                    } else { empty(L10n.t("Choose a theme, or add one with +")) }
                 case .stage(let id):
                     if let i = store.show.stageLayouts.firstIndex(where: { $0.id == id }) {
                         StageDesigner(layout: store.showBinding.stageLayouts[i])
-                    } else { empty("Choose a stage layout, or add one with +") }
+                    } else { empty(L10n.t("Choose a stage layout, or add one with +")) }
                 case .lowerThird(let id):
                     if let i = store.show.lowerThirds.firstIndex(where: { $0.id == id }) {
                         LowerThirdEditor(design: store.showBinding.lowerThirds[i])
-                    } else { empty("Add a lower third with +, then choose it on a screen in a look") }
+                    } else { empty(L10n.t("Add a lower third with +, then choose it on a screen in a look")) }
                 }
             }
             .frame(minWidth: 700, maxWidth: .infinity, maxHeight: .infinity)
@@ -81,7 +81,7 @@ struct DesignView: View {
     }
 
     private func empty(_ text: String) -> some View {
-        Text(text).foregroundStyle(Signal.inkMuted).frame(maxWidth: .infinity, maxHeight: .infinity)
+        Text(L10n.t(text)).foregroundStyle(Signal.inkMuted).frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
@@ -101,18 +101,18 @@ struct DesignSidebar: View {
                         Image(systemName: "rectangle.3.group").foregroundStyle(Signal.inkSubtle)
                         Text(l.name).lineLimit(2).layoutPriority(1).help(l.name)
                         Spacer()
-                        if l.id == store.currentLook.id { Badge(text: "Live", tone: .danger).fixedSize() }
+                        if l.id == store.currentLook.id { Badge(text: L10n.t("Live"), tone: .danger).fixedSize() }
                     }
                     .tag(DesignWindow.Pick.look(l.id))
                     .contextMenu {
-                        Button("Make live") { live.perform(.setLook(l.id)) }
-                        Button("Duplicate") { duplicateLook(l) }
+                        Button(L10n.t("Make live")) { live.perform(.setLook(l.id)) }
+                        Button(L10n.t("Duplicate")) { duplicateLook(l) }
                         Divider()
-                        Button("Delete…", role: .destructive) { deleting = .look(l.id) }
+                        Button(L10n.t("Delete…"), role: .destructive) { deleting = .look(l.id) }
                     }
                 }
                 .onMove { from, to in store.editShow { s in s.looks.move(fromOffsets: from, toOffset: to) } }
-            } header: { header("Looks") { addLook() } }
+            } header: { header(L10n.t("Looks")) { addLook() } }
 
             Section {
                 ForEach(store.show.themes) { t in
@@ -130,18 +130,18 @@ struct DesignSidebar: View {
                     .tag(DesignWindow.Pick.themes(t.id))
                     .draggable(ThemeDrag.prefix + t.id.uuidString)
                     .contextMenu {
-                        Menu("Use for") {
+                        Menu(L10n.t("Use for")) {
                             ForEach(PresentationKind.allCases, id: \.self) { k in
-                                Button(k.plural) { store.setTypeTheme(k, t.id) }
+                                Button(L10n.t(k.plural)) { store.setTypeTheme(k, t.id) }
                             }
                         }
-                        Button("Duplicate") { duplicateTheme(t) }
+                        Button(L10n.t("Duplicate")) { duplicateTheme(t) }
                         Divider()
-                        Button("Delete…", role: .destructive) { deleting = .themes(t.id) }
+                        Button(L10n.t("Delete…"), role: .destructive) { deleting = .themes(t.id) }
                     }
                 }
                 .onMove { from, to in store.editShow { s in s.themes.move(fromOffsets: from, toOffset: to) } }
-            } header: { header("Themes") { addTheme() } }
+            } header: { header(L10n.t("Themes")) { addTheme() } }
 
             Section {
                 ForEach(store.show.stageLayouts) { l in
@@ -150,21 +150,21 @@ struct DesignSidebar: View {
                         Text(l.name).lineLimit(2).layoutPriority(1).help(l.name)
                         Spacer()
                         if store.show.screens.contains(where: { $0.role == .stage && store.stageLayoutID(for: $0) == l.id }) {
-                            Badge(text: "On stage", tone: .success).fixedSize()
+                            Badge(text: L10n.t("On stage"), tone: .success).fixedSize()
                         }
                     }
                     .tag(DesignWindow.Pick.stage(l.id))
                     // Drag onto a slide in the main window: the slide puts this layout up.
-                    .slideCommand(SlideCommand(title: "Stage \(l.name)", actions: [.setStageLayout(screen: nil, layout: l.id)]))
+                    .slideCommand(SlideCommand(title: L10n.t("Stage \(l.name)"), actions: [.setStageLayout(screen: nil, layout: l.id)]))
                     .contextMenu {
-                        Button("Show on stage now") { live.perform(.setStageLayout(screen: nil, layout: l.id)) }
-                        Button("Duplicate") { duplicateStage(l) }
+                        Button(L10n.t("Show on stage now")) { live.perform(.setStageLayout(screen: nil, layout: l.id)) }
+                        Button(L10n.t("Duplicate")) { duplicateStage(l) }
                         Divider()
-                        Button("Delete…", role: .destructive) { deleting = .stage(l.id) }
+                        Button(L10n.t("Delete…"), role: .destructive) { deleting = .stage(l.id) }
                     }
                 }
                 .onMove { from, to in store.editShow { s in s.stageLayouts.move(fromOffsets: from, toOffset: to) } }
-            } header: { header("Stage layouts") { addStage() } }
+            } header: { header(L10n.t("Stage layouts")) { addStage() } }
 
             Section {
                 ForEach(store.show.lowerThirds) { l in
@@ -173,82 +173,82 @@ struct DesignSidebar: View {
                         Text(l.name).lineLimit(2).layoutPriority(1).help(l.name)
                         Spacer()
                         if store.show.looks.contains(where: { $0.screens.values.contains { $0.lowerThirdID == l.id } }) {
-                            Badge(text: "In a look", tone: .success).fixedSize()
+                            Badge(text: L10n.t("In a look"), tone: .success).fixedSize()
                         }
                     }
                     .tag(DesignWindow.Pick.lowerThird(l.id))
                     .contextMenu {
-                        Button("Duplicate") { var c = l; c.id = UUID(); c.name += " copy"; store.editShow { $0.lowerThirds.append(c) }; design.pick = .lowerThird(c.id) }
+                        Button(L10n.t("Duplicate")) { var c = l; c.id = UUID(); c.name += L10n.t(" copy"); store.editShow { $0.lowerThirds.append(c) }; design.pick = .lowerThird(c.id) }
                         Divider()
-                        Button("Delete…", role: .destructive) { deleting = .lowerThird(l.id) }
+                        Button(L10n.t("Delete…"), role: .destructive) { deleting = .lowerThird(l.id) }
                     }
                 }
                 .onMove { from, to in store.editShow { s in s.lowerThirds.move(fromOffsets: from, toOffset: to) } }
             } header: {
                 HStack {
-                    Text("Lower thirds")
+                    Text(L10n.t("Lower thirds"))
                     Spacer()
                     Menu {
                         ForEach(LowerThird.starters, id: \.name) { st in
                             Button(st.name) { var n = st; n.id = UUID(); store.editShow { $0.lowerThirds.append(n) }; design.pick = .lowerThird(n.id) }
                         }
                     } label: { Image(systemName: "plus").font(.system(size: 10, weight: .semibold)) }
-                    .menuStyle(.borderlessButton).fixedSize().foregroundStyle(Signal.inkMuted).help("New, from a starting design")
+                    .menuStyle(.borderlessButton).fixedSize().foregroundStyle(Signal.inkMuted).help(L10n.t("New, from a starting design"))
                 }
             }
         }
         .listStyle(.sidebar)
         .scrollContentBackground(.hidden)
         .background(Brand.panel)
-        .confirmationDialog("Delete \(deletingName)?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
-            Button("Delete", role: .destructive) { delete() }
+        .confirmationDialog(L10n.t("Delete \(deletingName)?"), isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
+            Button(L10n.t("Delete"), role: .destructive) { delete() }
         } message: { Text(deletingNote) }
     }
 
     private func header(_ title: String, add: @escaping () -> Void) -> some View {
         HStack {
-            Text(title)
+            Text(L10n.t(title))
             Spacer()
             Button(action: add) { Image(systemName: "plus").font(.system(size: 10, weight: .semibold)) }
-                .buttonStyle(.plain).foregroundStyle(Signal.inkMuted).help("New")
+                .buttonStyle(.plain).foregroundStyle(Signal.inkMuted).help(L10n.t("New"))
         }
     }
 
     /// "Songs, Scripture": the types that use this theme.
     private func typesUsing(_ t: Theme) -> String {
-        PresentationKind.allCases.filter { store.show.typeThemes?[$0.rawValue] == t.id }.map(\.plural).joined(separator: ", ")
+        PresentationKind.allCases.filter { store.show.typeThemes?[$0.rawValue] == t.id }.map { L10n.t($0.plural) }.joined(separator: ", ")
     }
 
     private func addLook() {
-        let l = Look(name: "New Look")
+        let l = store.newLook(L10n.t("New Look"))
         store.editShow { $0.looks.append(l) }
         design.pick = .look(l.id)
     }
     private func duplicateLook(_ l: Look) {
-        var c = l; c.id = UUID(); c.name += " copy"
+        var c = l; c.id = UUID(); c.name += L10n.t(" copy")
         store.editShow { $0.looks.append(c) }
         design.pick = .look(c.id)
     }
     private func addTheme() {
         // A new theme starts from the one open, so a change is one step away.
         var t: Theme
-        if case .themes(let id) = design.pick, let open = store.theme(id) { t = open; t.id = UUID(); t.name = open.name + " copy" }
-        else { t = Theme(name: "New Theme") }
+        if case .themes(let id) = design.pick, let open = store.theme(id) { t = open; t.id = UUID(); t.name = open.name + L10n.t(" copy") }
+        else { t = Theme(name: L10n.t("New Theme")) }
         store.editShow { $0.themes.append(t) }
         design.pick = .themes(t.id)
     }
     private func duplicateTheme(_ t: Theme) {
-        var c = t; c.id = UUID(); c.name += " copy"
+        var c = t; c.id = UUID(); c.name += L10n.t(" copy")
         store.editShow { $0.themes.append(c) }
         design.pick = .themes(c.id)
     }
     private func addStage() {
-        var l = Defaults.stageLayout(); l.name = "New Stage Layout"
+        var l = Defaults.stageLayout(); l.name = L10n.t("New Stage Layout")
         store.editShow { $0.stageLayouts.append(l) }
         design.pick = .stage(l.id)
     }
     private func duplicateStage(_ l: StageLayout) {
-        var c = l; c.id = UUID(); c.name += " copy"
+        var c = l; c.id = UUID(); c.name += L10n.t(" copy")
         c.items = c.items.map { var i = $0; i.id = UUID(); return i }
         store.editShow { $0.stageLayouts.append(c) }
         design.pick = .stage(c.id)
@@ -256,10 +256,10 @@ struct DesignSidebar: View {
 
     private var deletingName: String {
         switch deleting {
-        case .look(let id): store.look(id)?.name ?? "this look"
-        case .themes(let id): store.theme(id)?.name ?? "this theme"
-        case .stage(let id): store.show.stageLayouts.first { $0.id == id }?.name ?? "this stage layout"
-        case .lowerThird(let id): store.show.lowerThirds.first { $0.id == id }?.name ?? "this lower third"
+        case .look(let id): store.look(id)?.name ?? L10n.t("this look")
+        case .themes(let id): store.theme(id)?.name ?? L10n.t("this theme")
+        case .stage(let id): store.show.stageLayouts.first { $0.id == id }?.name ?? L10n.t("this stage layout")
+        case .lowerThird(let id): store.show.lowerThirds.first { $0.id == id }?.name ?? L10n.t("this lower third")
         case nil: ""
         }
     }
@@ -267,14 +267,14 @@ struct DesignSidebar: View {
         switch deleting {
         case .themes(let id):
             let own = store.presentations.filter { $0.themeID == id }.count
-            let types = PresentationKind.allCases.filter { store.show.typeThemes?[$0.rawValue] == id }.map(\.plural)
+            let types = PresentationKind.allCases.filter { store.show.typeThemes?[$0.rawValue] == id }.map { L10n.t($0.plural) }
             var parts: [String] = []
-            if own > 0 { parts.append("\(own) presentation\(own == 1 ? "" : "s") picked it and will follow their type instead") }
-            if !types.isEmpty { parts.append("\(types.joined(separator: ", ")) will use the first theme until you choose another") }
-            return parts.isEmpty ? "Nothing uses it." : parts.joined(separator: ". ") + "."
-        case .stage: return "Stage screens and looks that use it go back to their own layout."
-        case .lowerThird: return "Looks that use it show the words with their theme again."
-        default: return "Screens keep showing what they show now."
+            if own > 0 { parts.append(L10n.t("\(own) presentation\(own == 1 ? "" : "s") picked it and will follow their type instead")) }
+            if !types.isEmpty { parts.append(L10n.t("\(types.joined(separator: ", ")) will use the first theme until you choose another")) }
+            return parts.isEmpty ? L10n.t("Nothing uses it.") : parts.joined(separator: ". ") + "."
+        case .stage: return L10n.t("Stage screens and looks that use it go back to their own layout.")
+        case .lowerThird: return L10n.t("Looks that use it show the words with their theme again.")
+        default: return L10n.t("Screens keep showing what they show now.")
         }
     }
 
@@ -335,14 +335,14 @@ struct ThemeEditor: View {
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 10) {
-                    TextField("Name", text: $theme.name).textFieldStyle(.plain).font(Signal.sans(20, .bold))
+                    TextField(L10n.t("Name"), text: $theme.name).textFieldStyle(.plain).font(Signal.sans(20, .bold))
                         .frame(minWidth: 180).layoutPriority(1)
                     Spacer()
-                    Picker("Preview", selection: $design.sample) {
-                        ForEach(PresentationKind.allCases, id: \.self) { Text($0.title).tag($0) }
+                    Picker(L10n.t("Preview"), selection: $design.sample) {
+                        ForEach(PresentationKind.allCases, id: \.self) { Text(L10n.t($0.title)).tag($0) }
                     }
                     .pickerStyle(.segmented).fixedSize()
-                    .help("What the preview shows")
+                    .help(L10n.t("What the preview shows"))
                 }
                 ThemeCanvas(theme: $theme, sample: design.sample, previewStart: design.previewStart)
                     .aspectRatio(16 / 9, contentMode: .fit)
@@ -356,6 +356,7 @@ struct ThemeEditor: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     ThemeTextInspector(style: $theme.text)
+                    ExactTextOptions(style: $theme.text)
                     TextEffectsInspector(style: $theme.text)
                     TextBuildInspector(animation: Binding(get: { theme.text.animation }, set: { theme.text.animation = $0 })) { design.previewStart = Date() }
                     boxInspector
@@ -371,68 +372,68 @@ struct ThemeEditor: View {
     /// Which types this theme is the default for, as switches, and who picked it on their own.
     private var usedBy: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Caps("Default theme for")
+            Caps(L10n.t("Default theme for"))
             FlowRow(spacing: 6) {
                 ForEach(PresentationKind.allCases, id: \.self) { k in
                     let on = store.show.typeThemes?[k.rawValue] == theme.id
                     Button {
                         store.setTypeTheme(k, on ? nil : theme.id)
                     } label: {
-                        Label(k.plural, systemImage: on ? "checkmark" : k.icon)
+                        Label(L10n.t(k.plural), systemImage: on ? "checkmark" : k.icon)
                             .font(Signal.sans(12, .semibold))
                             .padding(.horizontal, 10).frame(height: 26)
                             .foregroundStyle(on ? Signal.accent : Signal.inkMuted)
                             .background(Capsule().fill(on ? Signal.accentSoft : Signal.surfaceRaised))
                     }
                     .buttonStyle(.plain)
-                    .help(on ? "\(k.plural) use this theme. Click to stop." : "Use this theme for \(k.plural.lowercased())")
+                    .help(on ? L10n.t("\(L10n.t(k.plural)) use this theme. Click to stop.") : L10n.t("Use this theme for \(L10n.t(k.plural).lowercased())"))
                 }
             }
             let own = store.presentations.filter { $0.themeID == theme.id }.count
             let looks = store.show.looks.filter { $0.screens.values.contains { $0.themeID == theme.id } }.map(\.name)
-            Text([own > 0 ? "\(own) presentation\(own == 1 ? "" : "s") picked it on their own" : nil,
-                  looks.isEmpty ? nil : "Looks: \(looks.joined(separator: ", "))"].compactMap { $0 }.joined(separator: ". "))
+            Text([own > 0 ? L10n.t("\(own) presentation\(own == 1 ? "" : "s") picked it on their own") : nil,
+                  looks.isEmpty ? nil : L10n.t("Looks: \(looks.joined(separator: ", "))")].compactMap { $0 }.joined(separator: ". "))
                 .font(Signal.bodySm).foregroundStyle(Signal.inkMuted)
         }
     }
 
     private var boxInspector: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Caps("Text box")
+            Caps(L10n.t("Text box"))
             HStack(spacing: 6) {
-                ForEach([("Full", Box.safe), ("Lower third", Box.lowerThird), ("Top", Box(x: 120, y: 60, w: 1680, h: 300))], id: \.0) { name, b in
+                ForEach([(L10n.t("Full"), Box.safe), (L10n.t("Lower third"), Box.lowerThird), (L10n.t("Top"), Box(x: 120, y: 60, w: 1680, h: 300))], id: \.0) { name, b in
                     PillButton(title: name) { theme.textBox = b }
                 }
             }
             Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 6) {
                 GridRow { number("X", $theme.textBox.x); number("Y", $theme.textBox.y) }
-                GridRow { number("Width", $theme.textBox.w); number("Height", $theme.textBox.h) }
+                GridRow { number(L10n.t("Width"), $theme.textBox.w); number(L10n.t("Height"), $theme.textBox.h) }
             }
-            Text("Or drag the box on the preview. Its corner sizes it.").font(Signal.bodySm).foregroundStyle(Signal.inkSubtle)
+            Text(L10n.t("Or drag the box on the preview. Its corner sizes it.")).font(Signal.bodySm).foregroundStyle(Signal.inkSubtle)
         }
     }
 
     private var backgroundInspector: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Caps("Background")
+            Caps(L10n.t("Background"))
             HStack {
-                ColorPicker("Color", selection: Binding(get: { theme.background.color }, set: { theme.background = RGBA($0) }))
+                ColorPicker(L10n.t("Color"), selection: Binding(get: { theme.background.color }, set: { theme.background = RGBA($0) }))
                 Spacer()
-                PillButton(title: "Transparent") { theme.background = .clear }
-                    .help("Nothing behind the words: video and pictures on the media layer show through")
+                PillButton(title: L10n.t("Transparent")) { theme.background = .clear }
+                    .help(L10n.t("Nothing behind the words: video and pictures on the media layer show through"))
             }
             HStack {
-                Text(theme.media?.name ?? "No picture or video").lineLimit(1).foregroundStyle(Signal.inkMuted)
+                Text(theme.media?.name ?? L10n.t("No picture or video")).lineLimit(1).foregroundStyle(Signal.inkMuted)
                 Spacer()
-                PillButton(title: "Choose…") { if let p = pickFile() { theme.media = MediaRef.from(url: URL(fileURLWithPath: p)) } }
-                if theme.media != nil { PillButton(title: "Remove") { theme.media = nil } }
+                PillButton(title: L10n.t("Choose…")) { if let p = pickFile() { theme.media = MediaRef.from(url: URL(fileURLWithPath: p)) } }
+                if theme.media != nil { PillButton(title: L10n.t("Remove")) { theme.media = nil } }
             }
         }
     }
 
     private func number(_ label: String, _ v: Binding<Double>) -> some View {
         HStack(spacing: 4) {
-            Text(label).foregroundStyle(Signal.inkMuted).frame(width: 46, alignment: .leading)
+            Text(L10n.t(label)).foregroundStyle(Signal.inkMuted).frame(width: 46, alignment: .leading)
             TextField("", value: v, format: .number.precision(.fractionLength(0))).textFieldStyle(.roundedBorder).frame(width: 70)
         }
     }
@@ -447,11 +448,11 @@ struct ThemeCanvas: View {
 
     static func slide(_ kind: PresentationKind) -> Slide {
         switch kind {
-        case .song: .text("Amazing grace how sweet the sound\nThat saved a wretch like me")
-        case .message: .text("Grace changes everything")
-        case .announcement: .text("Family lunch after the second service\nEveryone is welcome")
-        case .scripture: .text("For God so loved the world, that he gave his only begotten Son\nJohn 3:16")
-        case .other: .text("Welcome")
+        case .song: .text(L10n.t("Amazing grace how sweet the sound\nThat saved a wretch like me"))
+        case .message: .text(L10n.t("Grace changes everything"))
+        case .announcement: .text(L10n.t("Family lunch after the second service\nEveryone is welcome"))
+        case .scripture: .text(L10n.t("For God so loved the world, that he gave his only begotten Son\nJohn 3:16"))
+        case .other: .text(L10n.t("Welcome"))
         }
     }
 
@@ -501,43 +502,43 @@ struct ThemeTextInspector: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Caps("Text")
-            Picker("Font", selection: $style.font) {
+            Caps(L10n.t("Text"))
+            Picker(L10n.t("Font"), selection: $style.font) {
                 ForEach(TextStyleEditor.families, id: \.self) { Text($0).tag($0) }
             }
             HStack {
-                Picker("Weight", selection: $style.weight) {
+                Picker(L10n.t("Weight"), selection: $style.weight) {
                     ForEach([100, 200, 300, 400, 500, 600, 700, 800, 900], id: \.self) { Text(Self.weightName($0)).tag($0) }
                 }
-                Toggle("Italic", isOn: $style.italic).toggleStyle(.checkbox)
+                Toggle(L10n.t("Italic"), isOn: $style.italic).toggleStyle(.checkbox)
             }
             HStack {
-                Text("Size").foregroundStyle(Signal.inkMuted)
-                Slider(value: $style.size, in: 20...220)
+                Text(L10n.t("Size")).foregroundStyle(Signal.inkMuted)
+                Slider(value: $style.size, in: 12...400)
                 TextField("", value: $style.size, format: .number.precision(.fractionLength(0))).textFieldStyle(.roundedBorder).frame(width: 52)
             }
             HStack {
-                ColorPicker("Color", selection: Binding(get: { style.color.color }, set: { style.color = RGBA($0) }))
+                ColorPicker(L10n.t("Color"), selection: Binding(get: { style.color.color }, set: { style.color = RGBA($0) }))
                 Spacer()
-                Toggle("All caps", isOn: $style.uppercase).toggleStyle(.checkbox)
+                Toggle(L10n.t("All caps"), isOn: $style.uppercase).toggleStyle(.checkbox)
             }
-            Picker("Across", selection: $style.hAlign) {
+            Picker(L10n.t("Across"), selection: $style.hAlign) {
                 Image(systemName: "text.alignleft").tag(HAlign.leading)
                 Image(systemName: "text.aligncenter").tag(HAlign.center)
                 Image(systemName: "text.alignright").tag(HAlign.trailing)
             }.pickerStyle(.segmented)
-            Picker("Down", selection: $style.vAlign) {
-                Text("Top").tag(VAlign.top); Text("Middle").tag(VAlign.middle); Text("Bottom").tag(VAlign.bottom)
+            Picker(L10n.t("Down##axis"), selection: $style.vAlign) {
+                Text(L10n.t("Top")).tag(VAlign.top); Text(L10n.t("Middle")).tag(VAlign.middle); Text(L10n.t("Bottom")).tag(VAlign.bottom)
             }.pickerStyle(.segmented)
             HStack {
-                Text("Line spacing").foregroundStyle(Signal.inkMuted)
+                Text(L10n.t("Line spacing")).foregroundStyle(Signal.inkMuted)
                 Slider(value: $style.lineSpacing, in: -20...60)
                 Text("\(Int(style.lineSpacing))").font(Signal.mono(11)).frame(width: 28, alignment: .trailing)
             }
-            Toggle("Shrink to fit", isOn: $style.shrinkToFit).toggleStyle(.checkbox)
+            Toggle(L10n.t("Shrink to fit"), isOn: $style.shrinkToFit).toggleStyle(.checkbox)
             HStack {
-                Text("Outline").foregroundStyle(Signal.inkMuted)
-                Slider(value: $style.outline, in: 0...12)
+                Text(L10n.t("Outline")).foregroundStyle(Signal.inkMuted)
+                Slider(value: $style.outline, in: 0...16)
                 ColorPicker("", selection: Binding(get: { style.outlineColor.color }, set: { style.outlineColor = RGBA($0) })).labelsHidden()
             }
         }
@@ -545,15 +546,15 @@ struct ThemeTextInspector: View {
 
     static func weightName(_ w: Int) -> String {
         switch w {
-        case 100: "Thin"
-        case 200: "Extra light"
-        case 300: "Light"
-        case 400: "Regular"
-        case 500: "Medium"
-        case 600: "Semibold"
-        case 700: "Bold"
-        case 800: "Extra bold"
-        default: "Black"
+        case 100: L10n.t("Thin")
+        case 200: L10n.t("Extra light")
+        case 300: L10n.t("Light")
+        case 400: L10n.t("Regular")
+        case 500: L10n.t("Medium")
+        case 600: L10n.t("Semibold")
+        case 700: L10n.t("Bold")
+        case 800: L10n.t("Extra bold")
+        default: L10n.t("Black")
         }
     }
 }
@@ -572,15 +573,15 @@ struct LookEditor: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(spacing: 10) {
-                    TextField("Name", text: $look.name).textFieldStyle(.plain).font(Signal.sans(20, .bold))
+                    TextField(L10n.t("Name"), text: $look.name).textFieldStyle(.plain).font(Signal.sans(20, .bold))
                     Spacer()
                     if look.id == store.currentLook.id {
-                        Badge(text: "Live", tone: .danger).fixedSize()
+                        Badge(text: L10n.t("Live"), tone: .danger).fixedSize()
                     } else {
-                        PrimaryButton(title: "Make live", icon: "play.fill", height: Signal.controlSM) { live.perform(.setLook(look.id)) }
+                        PrimaryButton(title: L10n.t("Make live"), icon: "play.fill", height: Signal.controlSM) { live.perform(.setLook(look.id)) }
                     }
                 }
-                Text("What each screen shows in this look. Drag a theme from the list onto a screen to draw its words with that theme.")
+                Text(L10n.t("What each screen shows in this look. Drag a theme from the list onto a screen to draw its words with that theme."))
                     .font(Signal.bodySm).foregroundStyle(Signal.inkMuted)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 14)], spacing: 14) {
                     ForEach(store.show.screens.filter(\.enabled)) { screen in
@@ -607,7 +608,7 @@ struct LookEditor: View {
             CanvasFit(transparent: true) {
                 if sl.wrappedValue.layers.contains(.slide) {
                     if let lt = store.show.lowerThirds.first(where: { $0.id == sl.wrappedValue.lowerThirdID }) {
-                        LowerThirdView(design: lt, words: "Amazing grace how sweet the sound\nThat saved a wretch like me")
+                        LowerThirdView(design: lt, words: L10n.t("Amazing grace how sweet the sound\nThat saved a wretch like me"))
                     } else {
                         SlideCanvas(slide: ThemeCanvas.slide(.song), theme: store.theme(sl.wrappedValue.themeID) ?? store.typeTheme(.song) ?? store.defaultTheme)
                     }
@@ -621,7 +622,7 @@ struct LookEditor: View {
                     Button {
                         if on { sl.wrappedValue.layers.remove(layer) } else { sl.wrappedValue.layers.insert(layer) }
                     } label: {
-                        Text(layer.title).font(Signal.sans(11, .semibold))
+                        Text(L10n.t(layer.title)).font(Signal.sans(11, .semibold))
                             .padding(.horizontal, 8).frame(height: 22)
                             .foregroundStyle(on ? Signal.accent : Signal.inkSubtle)
                             .background(Capsule().fill(on ? Signal.accentSoft : .clear))
@@ -630,20 +631,20 @@ struct LookEditor: View {
                     .buttonStyle(.plain)
                 }
             }
-            Picker("Theme", selection: sl.themeID) {
-                Text("Each presentation's own").tag(UUID?.none)
+            Picker(L10n.t("Theme"), selection: sl.themeID) {
+                Text(L10n.t("Each presentation's own")).tag(UUID?.none)
                 Divider()
                 ForEach(store.show.themes) { Text($0.name).tag(Optional($0.id)) }
             }
             .disabled(sl.wrappedValue.lowerThirdID != nil)
-            .accessibilityLabel("\(screen.name) theme")
-            Picker("Lower third", selection: sl.lowerThirdID) {
-                Text("None (slides)").tag(UUID?.none)
+            .accessibilityLabel(L10n.t("\(screen.name) theme"))
+            Picker(L10n.t("Lower third"), selection: sl.lowerThirdID) {
+                Text(L10n.t("None (slides)")).tag(UUID?.none)
                 Divider()
                 ForEach(store.show.lowerThirds) { Text($0.name).tag(Optional($0.id)) }
             }
-            .help("Show the words on this screen as a lower third instead of slides")
-            .accessibilityLabel("\(screen.name) lower third")
+            .help(L10n.t("Show the words on this screen as a lower third instead of slides"))
+            .accessibilityLabel(L10n.t("\(screen.name) lower third"))
         }
         .dropDestination(for: String.self) { items, _ in
             guard let id = items.compactMap(ThemeDrag.id).first else { return false }
@@ -659,12 +660,12 @@ struct LookEditor: View {
             if let layout = store.show.stageLayouts.first(where: { $0.id == shown }) {
                 StagePreview(layout: layout).aspectRatio(16 / 9, contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 3))
             }
-            Picker("Stage layout", selection: sl.stageLayoutID) {
-                Text("The screen's own (\(store.show.stageLayouts.first { $0.id == screen.stageLayoutID }?.name ?? "none"))").tag(UUID?.none)
+            Picker(L10n.t("Stage layout"), selection: sl.stageLayoutID) {
+                Text(L10n.t("The screen's own (\(store.show.stageLayouts.first { $0.id == screen.stageLayoutID }?.name ?? L10n.t("none")))")).tag(UUID?.none)
                 Divider()
                 ForEach(store.show.stageLayouts) { Text($0.name).tag(Optional($0.id)) }
             }
-            .accessibilityLabel("\(screen.name) stage layout")
+            .accessibilityLabel(L10n.t("\(screen.name) stage layout"))
         }
     }
 }
@@ -698,13 +699,13 @@ struct StageDesigner: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 10) {
-                    TextField("Name", text: $layout.name).textFieldStyle(.plain).font(Signal.sans(20, .bold))
+                    TextField(L10n.t("Name"), text: $layout.name).textFieldStyle(.plain).font(Signal.sans(20, .bold))
                     Spacer()
                     // Drag this chip onto a slide: the slide puts the layout up when it goes live.
-                    CommandChip(title: "Stage \(layout.name)", icon: "music.mic")
-                        .slideCommand(SlideCommand(title: "Stage \(layout.name)", actions: [.setStageLayout(screen: nil, layout: layout.id)]))
-                        .help("Drag onto a slide in the main window: that slide puts this layout on the stage screens")
-                    PrimaryButton(title: "Show on stage", icon: "play.fill", height: Signal.controlSM) {
+                    CommandChip(title: L10n.t("Stage \(layout.name)"), icon: "music.mic")
+                        .slideCommand(SlideCommand(title: L10n.t("Stage \(layout.name)"), actions: [.setStageLayout(screen: nil, layout: layout.id)]))
+                        .help(L10n.t("Drag onto a slide in the main window: that slide puts this layout on the stage screens"))
+                    PrimaryButton(title: L10n.t("Show on stage"), icon: "play.fill", height: Signal.controlSM) {
                         live.perform(.setStageLayout(screen: nil, layout: layout.id))
                     }
                 }
@@ -712,7 +713,7 @@ struct StageDesigner: View {
                 let stages = store.show.screens.filter { $0.role == .stage }
                 if !stages.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
-                        Caps("Each stage screen's own layout")
+                        Caps(L10n.t("Each stage screen's own layout"))
                         ForEach(stages) { s in
                             Toggle(s.name, isOn: Binding(get: { s.stageLayoutID == layout.id }, set: { on in
                                 store.editShow { sh in
@@ -722,7 +723,7 @@ struct StageDesigner: View {
                                 }
                             })).toggleStyle(.checkbox)
                         }
-                        Text("A look can change it, and so can a slide with this layout dropped on it, until the next look.")
+                        Text(L10n.t("A look can change it, and so can a slide with this layout dropped on it, until the next look."))
                             .font(Signal.bodySm).foregroundStyle(Signal.inkSubtle)
                     }
                 }

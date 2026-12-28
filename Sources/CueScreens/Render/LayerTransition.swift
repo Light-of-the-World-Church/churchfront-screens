@@ -26,6 +26,7 @@ struct LayerTransition<Item: Equatable, Content: View>: View {
     }
 
     @State private var entries: [Entry] = []
+    @Environment(\.wordsCanvas) private var words
     @State private var settled = true
 
     var body: some View {
@@ -41,11 +42,11 @@ struct LayerTransition<Item: Equatable, Content: View>: View {
                         if let next, exiting(it, next: next, at: ctx.date) {
                             // Its words build out on their own; the transition waits for them.
                             content(it)
-                                .frame(width: canvasSize.width, height: canvasSize.height, alignment: .topLeading)
+                                .frame(width: words.width, height: words.height, alignment: .topLeading)
                                 .environment(\.buildEnd, next.start)
                         } else if look.visible {
                             content(it)
-                                .frame(width: canvasSize.width, height: canvasSize.height, alignment: .topLeading)
+                                .frame(width: words.width, height: words.height, alignment: .topLeading)
                                 .modifier(LookEffect(look: look))
                                 // See-through layers add the two pictures in a dissolve: an even mix.
                                 .blendMode(!opaque && i > 0 && next == nil && Self.mixes(e.transition) && look.opacity < 1 ? .plusLighter : .normal)
@@ -53,7 +54,7 @@ struct LayerTransition<Item: Equatable, Content: View>: View {
                     }
                 }
             }
-            .frame(width: canvasSize.width, height: canvasSize.height, alignment: .topLeading)
+            .frame(width: words.width, height: words.height, alignment: .topLeading)
             .compositingGroup()
         }
         .onAppear { if entries.isEmpty { entries = [Entry(key: key, item: item, start: .distantPast, transition: transition)] } }
@@ -110,10 +111,12 @@ struct LayerTransition<Item: Equatable, Content: View>: View {
 /// `Transition.Look` as view modifiers, on the 1920 by 1080 canvas.
 struct LookEffect: ViewModifier {
     var look: Transition.Look
+    @Environment(\.wordsCanvas) private var words
 
     func body(content: Content) -> some View {
-        let w = canvasSize.width, h = canvasSize.height
+        let w = words.width, h = words.height
         content
+            .saturation(1 + 1.6 * look.burn).contrast(1 + 1.1 * look.burn).brightness(-0.12 * look.burn)
             .scaleEffect(look.scale)
             .offset(x: look.offset.dx * w, y: look.offset.dy * h)
             .mask(alignment: .topLeading) {

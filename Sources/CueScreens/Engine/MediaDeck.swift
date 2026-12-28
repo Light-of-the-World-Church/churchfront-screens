@@ -24,6 +24,9 @@ final class MediaDeck {
         for s in slots { s.player.actionAtItemEnd = .pause }
     }
 
+    /// Ours: test copies started with CUESCREENS_SILENT never make a sound (the hall's speakers may be on this Mac).
+    nonisolated static let silent = ProcessInfo.processInfo.environment["CUESCREENS_SILENT"] != nil
+
     var current: Slot { slots[active] }
 
     /// The mixer's slides-and-video fader times its main fader. Applied to the front video now.
@@ -65,7 +68,7 @@ final class MediaDeck {
             AudioDeck.shared.startMeter()
         }
         s.player.replaceCurrentItem(with: item)
-        s.player.isMuted = m.muted || ScreensEngineLink.outputsElsewhere   // the screens engine plays the sound
+        s.player.isMuted = m.muted || Self.silent || ScreensEngineLink.outputsElsewhere   // the screens engine plays the sound
         let volume = Float(m.adjust?.volume ?? 1) * gain
         s.player.volume = overlap > 0.05 ? 0 : volume
         if overlap > 0.05 { ramp(s.player, to: volume, over: overlap) }
@@ -173,7 +176,7 @@ final class ElementPlayers {
         // A soft-looped file that loops from its start plays its soft-looped copy.
         let asset = AVURLAsset(url: SoftLoop.shared.url(for: m))
         let item = AVPlayerItem(asset: asset)
-        item.videoComposition = MediaFilter.composition(for: asset, m.adjust, renderSize: CGSize(width: max(16, size.width), height: max(16, size.height)))
+        item.videoComposition = MediaFilter.composition(for: asset, m.adjust, renderSize: CGSize(width: max(16, size.width), height: max(16, size.height)), everything: true)
         if let out = m.adjust?.outPoint { item.forwardPlaybackEndTime = CMTime(seconds: out, preferredTimescale: 600) }
         e.feed.attach(to: item)
         e.player.replaceCurrentItem(with: item)

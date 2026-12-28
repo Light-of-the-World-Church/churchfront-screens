@@ -41,7 +41,7 @@ final class CameraFeed: NSObject, @unchecked Sendable, AVCaptureVideoDataOutputS
         guard !ScreensEngineLink.outputsElsewhere else { return }
         AVCaptureDevice.requestAccess(for: .video) { ok in
             guard ok else {
-                Task { @MainActor in Live.shared.log("Camera access is off. Turn it on in System Settings, Privacy and Security, Camera.") }
+                Task { @MainActor in Live.shared.log(L10n.t("Camera access is off. Turn it on in System Settings, Privacy and Security, Camera.")) }
                 return
             }
             self.queue.async { self.configure(id) }
@@ -59,7 +59,7 @@ final class CameraFeed: NSObject, @unchecked Sendable, AVCaptureVideoDataOutputS
     private func configure(_ id: String) {
         guard let device = Self.devices().first(where: { $0.uniqueID == id }) ?? AVCaptureDevice(uniqueID: id),
               let input = try? AVCaptureDeviceInput(device: device) else {
-            Task { @MainActor in Live.shared.log("That video input isn't connected.") }
+            Task { @MainActor in Live.shared.log(L10n.t("That video input isn't connected.")) }
             return
         }
         session.beginConfiguration()

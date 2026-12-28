@@ -1,15 +1,13 @@
 {
   "manifest_version": "0.3",
-  "name": "churchfront-screens",
-  "display_name": "Churchfront Screens",
-  "version": "0.2.2",
-  "description": "Build Sunday and run the screens in Churchfront Screens by talking to Claude: songs, sermon slides, the service order, looks and live control.",
-  "long_description": "Churchfront Screens must be installed on this Mac. Claude reaches it through a private connection on this computer only; the connector itself sends nothing to other computers. Deleting, starting a stream, and anything that would make a macro or slide send to another device or web address ask for confirmation in Churchfront Screens first. Churchfront Screens is an independent Churchfront project, not affiliated with or endorsed by Renewed Vision; ProPresenter is a trademark of Renewed Vision, LLC.",
+  "name": "ekrani",
+  "display_name": "Светлина - Екрани",
+  "version": "0.3.0",
+  "description": "Build Sunday and run the screens in Светлина - Екрани by talking to Claude: songs, sermon slides, the service order, looks and live control.",
+  "long_description": "Светлина - Екрани must be installed on this Mac. Claude reaches it through a private connection on this computer only; the connector itself sends nothing to other computers. Deleting, starting a stream, and anything that would make a macro or slide send to another device or web address ask for confirmation in Светлина - Екрани first. Светлина - Екрани is based on Churchfront Screens (Apache 2.0), and is not affiliated with or endorsed by Churchfront LLC or Renewed Vision; ProPresenter is a trademark of Renewed Vision, LLC.",
   "author": {
-    "name": "Churchfront",
-    "url": "https://churchfront.com"
+    "name": "Светлина - Екрани"
   },
-  "homepage": "https://churchfront.com",
   "server": {
     "type": "binary",
     "entry_point": "server/cuescreens-mcp",
@@ -22,7 +20,7 @@
   "tools": [
     {
       "name": "get_show",
-      "description": "Everything set up in Churchfront Screens and what is live"
+      "description": "Everything set up in Светлина - Екрани and what is live"
     },
     {
       "name": "get_presentation",
@@ -59,6 +57,10 @@
     {
       "name": "generate_graphic",
       "description": "Make a graphic with OpenAI, when the church has added an OpenAI key"
+    },
+    {
+      "name": "apply_template",
+      "description": "Give slides a whole slide's look: every box, font, shape and color"
     },
     {
       "name": "set_slide_media",

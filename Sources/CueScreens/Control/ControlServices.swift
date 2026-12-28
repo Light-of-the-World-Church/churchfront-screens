@@ -112,7 +112,7 @@ final class ControlServices {
 
     private func toggle(_ s: NetServer, _ enabled: Bool, _ port: Int, udp: Bool) {
         if enabled {
-            status[s.name] = "Starting on \(port)"
+            status[s.name] = L10n.t("Starting on \(port)")
             s.start(port: port, udp: udp)
         } else {
             s.stop()
@@ -123,7 +123,7 @@ final class ControlServices {
         let m = MIDIService.shared
         m.start()
         status["MIDI"] = m.status
-        if m.status.hasPrefix("Listening") { Live.shared.log("MIDI: \(m.status.lowercased())") }
+        if StatusText.listening(m.status) { Live.shared.log("MIDI: \(m.status.lowercased())") }
     }
 
     private func stopMIDI() {

@@ -56,9 +56,16 @@ final class VideoAudioMeter: @unchecked Sendable {
                 if list.count == 1 { p[1] = p[0] }      // interleaved: one buffer holds both
                 VideoAudioMeter.shared.add(p[0], p[1])
             })
+        // Our build (Command Line Tools 16): the older SDK hands the tap back unmanaged, with a retain.
+        #if compiler(>=6.2)
         var tap: MTAudioProcessingTap?
         guard MTAudioProcessingTapCreate(kCFAllocatorDefault, &callbacks, kMTAudioProcessingTapCreationFlag_PostEffects, &tap) == noErr else { return nil }
         return tap
+        #else
+        var tap: Unmanaged<MTAudioProcessingTap>?
+        guard MTAudioProcessingTapCreate(kCFAllocatorDefault, &callbacks, kMTAudioProcessingTapCreationFlag_PostEffects, &tap) == noErr else { return nil }
+        return tap?.takeRetainedValue()
+        #endif
     }
 }
 

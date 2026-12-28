@@ -95,7 +95,7 @@ struct RichTextEditor: NSViewRepresentable {
     final class TextView: NSTextView {
         weak var owner: Coordinator?
         override func performKeyEquivalent(with e: NSEvent) -> Bool {
-            if e.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command, let k = e.charactersIgnoringModifiers?.lowercased(),
+            if e.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command, let k = e.latinKey,
                ["b", "i", "u"].contains(k), window?.firstResponder === self, let owner {
                 owner.toggle(self, k)
                 return true
@@ -169,7 +169,20 @@ struct RichTextEditor: NSViewRepresentable {
             if sp.bold == true { traits.insert(.boldFontMask) }
             if sp.italic == true { traits.insert(.italicFontMask) }
             if !traits.isEmpty { font = NSFontManager.shared.convert(font, toHaveTrait: traits) }
-            var a: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: sp.color.map { NSColor($0.color) } ?? color, .paragraphStyle: para]
+            // Ours: the run's own weight, paragraph, spacing and raise; a gradient shows as its first color while typing.
+            if let w = sp.weight, sp.bold != true {
+                font = NSFontManager.shared.font(withFamily: family, traits: italic || sp.italic == true ? .italicFontMask : [],
+                                                 weight: max(1, min(14, Int((Double(w) - 400) / 100 * 1.4 + 5))), size: s) ?? font
+            }
+            let tint = sp.gradient?.stops?.first?.color ?? sp.color
+            var a: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: tint.map { NSColor($0.color) } ?? color, .paragraphStyle: para]
+            if let al = sp.align {
+                let own = NSMutableParagraphStyle(); own.setParagraphStyle(para)
+                switch al { case .leading: own.alignment = .left; case .center: own.alignment = .center; case .trailing: own.alignment = .right; case .justified: own.alignment = .justified }
+                a[.paragraphStyle] = own
+            }
+            if let t = sp.tracking { a[.kern] = CGFloat(t) * size / 60 }
+            if let r = sp.raise { a[.baselineOffset] = CGFloat(r) * size }
             if sp.underline == true { a[.underlineStyle] = NSUnderlineStyle.single.rawValue }
             if sp.strike == true { a[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
             if let h = sp.highlight { a[.backgroundColor] = NSColor(h.color) }
@@ -185,6 +198,7 @@ struct RichFormatBar: View {
     @Binding var spans: [TextSpan]?
     var selection: NSRange
     var fonts = TextStyleEditor.families
+    @State private var more = false
 
     private var range: NSRange {
         selection.length > 0 ? selection : NSRange(location: 0, length: (text as NSString).length)
@@ -199,30 +213,33 @@ struct RichFormatBar: View {
             toggle("strikethrough", "S", now.strike == true) { $0.strike = now.strike == true ? nil : true }
             Divider().frame(height: 16)
             ColorPicker("", selection: Binding(get: { now.color?.color ?? .white }, set: { c in change { $0.color = RGBA(c) } }))
-                .labelsHidden().help("Color of the selected words")
+                .labelsHidden().help(L10n.t("Color of the selected words"))
             Menu {
-                ForEach([("Yellow", RGBA(r: 1, g: 0.85, b: 0.1, a: 0.85)), ("Blue", RGBA(r: 0.2, g: 0.5, b: 1, a: 0.85)),
-                         ("Black", RGBA(r: 0, g: 0, b: 0, a: 0.75)), ("White", RGBA(r: 1, g: 1, b: 1, a: 0.9))], id: \.0) { name, c in
+                ForEach([(L10n.t("Yellow"), RGBA(r: 1, g: 0.85, b: 0.1, a: 0.85)), (L10n.t("Blue"), RGBA(r: 0.2, g: 0.5, b: 1, a: 0.85)),
+                         (L10n.t("Black"), RGBA(r: 0, g: 0, b: 0, a: 0.75)), (L10n.t("White"), RGBA(r: 1, g: 1, b: 1, a: 0.9))], id: \.0) { name, c in
                     Button(name) { change { $0.highlight = c } }
                 }
                 Divider()
-                Button("No highlight") { change { $0.highlight = nil } }
+                Button(L10n.t("No highlight")) { change { $0.highlight = nil } }
             } label: { Image(systemName: "highlighter") }
-            .fixedSize().help("Highlight behind the selected words")
+            .fixedSize().help(L10n.t("Highlight behind the selected words"))
             Menu {
                 ForEach([0.5, 0.75, 0.9, 1.0, 1.25, 1.5, 2.0], id: \.self) { s in
-                    Button(s == 1 ? "As the box (100%)" : "\(Int(s * 100))%") { change { $0.scale = s == 1 ? nil : s } }
+                    Button(s == 1 ? L10n.t("As the box (100%)") : "\(Int(s * 100))%") { change { $0.scale = s == 1 ? nil : s } }
                 }
-            } label: { Text(now.scale.map { "\(Int($0 * 100))%" } ?? "Size") }
-            .fixedSize().help("Size of the selected words, against the box's size")
+            } label: { Text(now.scale.map { "\(Int($0 * 100))%" } ?? L10n.t("Size")) }
+            .fixedSize().help(L10n.t("Size of the selected words, against the box's size"))
             Menu {
-                Button("As the box") { change { $0.font = nil } }
+                Button(L10n.t("As the box")) { change { $0.font = nil } }
                 Divider()
                 ForEach(fonts.prefix(80), id: \.self) { f in Button(f) { change { $0.font = f } } }
-            } label: { Text(now.font ?? "Font") }
+            } label: { Text(now.font ?? L10n.t("Font")) }
             .fixedSize()
+            Button(L10n.t("More")) { more.toggle() }
+                .help(L10n.t("Weight, capitals, spacing, raised words and gradients for the selected words"))
+                .popover(isPresented: $more, arrowEdge: .bottom) { RunMoreEditor(now: now) { f in change(f) } }
             Spacer()
-            Button("Clear") { change { $0 = RunLook() } }.buttonStyle(.link).help("Back to the box's own look")
+            Button(L10n.t("Clear")) { change { $0 = RunLook() } }.buttonStyle(.link).help(L10n.t("Back to the box's own look"))
         }
         .controlSize(.small)
         .font(Signal.sans(12))
@@ -230,13 +247,13 @@ struct RichFormatBar: View {
 
     private func toggle(_ help: String, _ label: String, _ on: Bool, _ f: @escaping (inout RunLook) -> Void) -> some View {
         Button { change(f) } label: {
-            Text(label)
+            Text(L10n.t(label))
                 .font(.system(size: 12, weight: label == "B" ? .heavy : .medium))
                 .italic(label == "I").underline(label == "U").strikethrough(label == "S")
                 .frame(width: 22, height: 20)
                 .background(RoundedRectangle(cornerRadius: 4).fill(on ? Signal.accentSoft : Color.clear))
         }
-        .buttonStyle(.plain).help(help.capitalized + " (selected words)")
+        .buttonStyle(.plain).help(help.capitalized + L10n.t(" (selected words)"))
     }
 
     private func change(_ f: (inout RunLook) -> Void) {

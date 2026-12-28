@@ -33,6 +33,8 @@ final class FrameShareWriter: FrameSink, @unchecked Sendable {
     private var checked = Date.distantPast
 
     init(name: String, premultiplied: Bool) { url = Self.path(for: name); self.premultiplied = premultiplied }
+    /// Ours: a file of the caller's, for the self test.
+    init(url: URL, premultiplied: Bool) { self.url = url; self.premultiplied = premultiplied }
 
     private func open(width: Int, height: Int, stride: Int) -> Bool {
         closeMap()
@@ -131,7 +133,7 @@ final class LightsShareOutputs {
                 MainActor.assumeIsolated {
                     let me = LightsShareOutputs.shared
                     me.sync(screens: me.asked)
-                    if !Self.cueLightsRunning { Live.shared.log("Churchfront Lights closed: sharing stopped until it opens again") }
+                    if !Self.cueLightsRunning { Live.shared.log(L10n.t("Churchfront Lights closed: sharing stopped until it opens again")) }
                 }
             }
         }
@@ -158,8 +160,8 @@ final class LightsShareOutputs {
             let comp = FrameCompositor(screenID: id, width: 1920, height: 1080, frameRate: 30, keying: config.words)
             comp.add(sink); comp.start()
             outputs[id] = Output(config: config, compositor: comp, sink: sink)
-            running[id] = "Shared with Churchfront Lights as \"\(config.name)\"" + (config.words ? ", words only" : "")
-            Live.shared.log("Churchfront Lights: sharing \(config.name)")
+            running[id] = L10n.t("Shared with Churchfront Lights as \"\(config.name)\"") + (config.words ? L10n.t(", words only") : "")
+            Live.shared.log(L10n.t("Churchfront Lights: sharing \(config.name)"))
         }
     }
     func closeAll() {

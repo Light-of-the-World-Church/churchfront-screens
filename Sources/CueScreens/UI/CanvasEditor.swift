@@ -112,6 +112,8 @@ struct Snapper {
 struct SlideCanvasEditor: View {
     @Binding var slide: Slide
     var theme: Theme
+    /// Ours: the slide's own design size takes the place of the 1920 by 1080 everywhere in this editor.
+    private var canvasSize: CGSize { slide.designSize }
     @Binding var selection: Set<UUID>
     /// When set, the words play their build from then (Preview).
     var previewStart: Date? = nil
@@ -141,8 +143,9 @@ struct SlideCanvasEditor: View {
             let s = min(geo.size.width / canvasSize.width, geo.size.height / canvasSize.height)
             let w = canvasSize.width * s, h = canvasSize.height * s
             ZStack(alignment: .topLeading) {
-                CanvasFit(transparent: true) {
+                CanvasFit(canvas: canvasSize, transparent: true) {
                     SlideCanvas(slide: slide, theme: theme, showsSlideMedia: true).environment(\.buildStart, previewStart)
+                        .environment(\.wordsCanvas, canvasSize)
                 }
                 .frame(width: w, height: h)
                 .allowsHitTesting(false)
@@ -198,9 +201,9 @@ struct SlideCanvasEditor: View {
                 }
 
                 // A build mark on every box that builds, so builds can be found without opening anything.
-                ForEach(slide.elements.filter { $0.kind == .text && $0.textStyle(theme.text).animation != nil }) { e in
+                ForEach(slide.elements.filter { $0.arrival != nil || $0.kind == .text && $0.textStyle(theme.text).animation != nil }) { e in
                     let b = box(e)
-                    Label("Build", systemImage: "sparkles").font(.system(size: 10, weight: .bold)).foregroundStyle(.white)
+                    Label(e.arrival?.press.map { L10n.t("Next \($0)") } ?? L10n.t("Build"), systemImage: "sparkles").font(.system(size: 10, weight: .bold)).foregroundStyle(.white)
                         .padding(.horizontal, 6).padding(.vertical, 3).background(Capsule().fill(Signal.accent))
                         .fixedSize()
                         .position(x: b.x * s + 30, y: b.y * s + 12)
@@ -217,7 +220,7 @@ struct SlideCanvasEditor: View {
                         .rotationEffect(.degrees(e.rotation))
                         .position(x: (b.x + b.w / 2) * s, y: (b.y + b.h / 2) * s)
                         .allowsHitTesting(false)
-                    if selection.count == 1, !e.locked, editingText != e.id {
+                    if selection.count == 1, !e.locked, editingText != e.id, PathEditing.shared.element != e.id {
                         ForEach(Handle.allCases, id: \.self) { hd in
                             let p = hd.point(in: b)
                             RoundedRectangle(cornerRadius: 2).fill(Color.white)
@@ -230,6 +233,12 @@ struct SlideCanvasEditor: View {
                         }
                     }
                 }
+
+                // Ours: the points of a shape, and drawing a new one.
+                if let i = slide.elements.firstIndex(where: { $0.id == PathEditing.shared.element && selection.contains($0.id) && !$0.locked }), slide.elements[i].path != nil {
+                    PathPoints(element: $slide.elements[i], scale: s).frame(width: w, height: h)
+                }
+                if PathEditing.shared.drawing { PathPen(slide: $slide, selection: $selection, scale: s).frame(width: w, height: h) }
 
                 // Typing on the slide.
                 if let id = editingText, let i = slide.elements.firstIndex(where: { $0.id == id }) {
@@ -268,11 +277,14 @@ struct SlideCanvasEditor: View {
             // Keys come from a window key monitor, not SwiftUI focus. A focusable canvas swallowed the
             // second click on a picked box, so click-to-type never started.
             .onAppear { installKeys() }
-            .onDisappear { if let m = keyMonitor { NSEvent.removeMonitor(m); keyMonitor = nil } }
+            .onDisappear { PathEditing.shared.end(); if let m = keyMonitor { NSEvent.removeMonitor(m); keyMonitor = nil } }
         }
         .aspectRatio(16 / 9, contentMode: .fit)
-        .onChange(of: slide.id) { _, _ in editingText = nil }
-        .onChange(of: selection) { _, sel in if let id = editingText, !sel.contains(id) { editingText = nil } }
+        .onChange(of: slide.id) { _, _ in editingText = nil; PathEditing.shared.end() }
+        .onChange(of: selection) { _, sel in
+            if let id = editingText, !sel.contains(id) { editingText = nil }
+            if let id = PathEditing.shared.element, !sel.contains(id) { PathEditing.shared.end() }
+        }
         .background { let _ = (keys.handler = handleKey); Color.clear }
     }
 
@@ -400,6 +412,22 @@ struct SlideCanvasEditor: View {
         }
         if NSApp.keyWindow?.firstResponder is NSText { return ev }
         let cmd = ev.modifierFlags.contains(.command)
+        // Ours: while points are shown or drawn, Delete, Return and Esc are about them.
+        let pen = PathEditing.shared
+        if pen.drawing {
+            switch ev.keyCode {
+            case 53: pen.end(); return nil
+            case 36, 76: PathPen.finish(closed: false, slide: &slide, selection: &selection); return nil
+            case 51, 117: if !pen.draft.isEmpty { pen.draft.removeLast() }; return nil
+            default: break
+            }
+        } else if let id = pen.element, let i = slide.elements.firstIndex(where: { $0.id == id }) {
+            switch ev.keyCode {
+            case 53, 36, 76: pen.end(); return nil
+            case 51, 117: if let n = pen.node { slide.elements[i].path?.remove(n); pen.node = nil; slide.elements[i].refitPath() }; return nil
+            default: break
+            }
+        }
         if cmd, ev.keyCode == 9 { if ElementClipboard.pasted().isEmpty { return ev }; paste(); return nil }
         if cmd, ev.keyCode == 0 { selection = Set(slide.elements.filter { $0.opacity > 0.001 }.map(\.id)); return nil }
         guard !selection.isEmpty else { return ev }
@@ -440,20 +468,20 @@ struct SlideCanvasEditor: View {
 
     @ViewBuilder private func contextMenu(for id: UUID) -> some View {
         let ids = selection.contains(id) ? selection : [id]
-        Button("Copy") { ElementClipboard.copy(slide.elements.filter { ids.contains($0.id) }) }
-        Button("Duplicate") {
+        Button(L10n.t("Copy")) { ElementClipboard.copy(slide.elements.filter { ids.contains($0.id) }) }
+        Button(L10n.t("Duplicate")) {
             let copies = slide.elements.filter { ids.contains($0.id) }.map { e -> SlideElement in var c = e; c.id = UUID(); c.box.x += 30; c.box.y += 30; return c }
             slide.elements.append(contentsOf: copies); selection = Set(copies.map(\.id))
         }
         Divider()
-        Button("Bring to front") { Arrange.order(&slide.elements, ids: ids, .front) }
-        Button("Bring forward") { Arrange.order(&slide.elements, ids: ids, .forward) }
-        Button("Send backward") { Arrange.order(&slide.elements, ids: ids, .backward) }
-        Button("Send to back") { Arrange.order(&slide.elements, ids: ids, .back) }
+        Button(L10n.t("Bring to front")) { Arrange.order(&slide.elements, ids: ids, .front) }
+        Button(L10n.t("Bring forward")) { Arrange.order(&slide.elements, ids: ids, .forward) }
+        Button(L10n.t("Send backward")) { Arrange.order(&slide.elements, ids: ids, .backward) }
+        Button(L10n.t("Send to back")) { Arrange.order(&slide.elements, ids: ids, .back) }
         Divider()
         let locked = slide.elements.filter { ids.contains($0.id) }.allSatisfy(\.locked)
-        Button(locked ? "Unlock" : "Lock") { for i in slide.elements.indices where ids.contains(slide.elements[i].id) { slide.elements[i].locked = !locked } }
-        Button("Delete", role: .destructive) { slide.elements.removeAll { ids.contains($0.id) }; selection.subtract(ids) }
+        Button(locked ? L10n.t("Unlock") : L10n.t("Lock")) { for i in slide.elements.indices where ids.contains(slide.elements[i].id) { slide.elements[i].locked = !locked } }
+        Button(L10n.t("Delete"), role: .destructive) { slide.elements.removeAll { ids.contains($0.id) }; selection.subtract(ids) }
     }
 
     /// The eight sizing handles.

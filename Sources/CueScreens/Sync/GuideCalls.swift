@@ -190,7 +190,7 @@ enum GuideCalls {
     /// A group or call name as words to compare: lowercase, no punctuation, numbers as digits ("Verse One" is
     /// "verse 1", "Pre-Chorus" is "prechorus", "Turn Around" is "turnaround", "Chorus x2" is "chorus").
     static func key(_ s: String) -> (base: String, number: Int?) {
-        var t = tokens(s).filter { !($0.hasPrefix("x") && Int($0.dropFirst()) != nil) }
+        var t = tokens(SongParts.english(s)).filter { !($0.hasPrefix("x") && Int($0.dropFirst()) != nil) }
         var n: Int?
         if let last = t.last, t.count > 1, let v = Int(last) ?? numberWords[last].flatMap({ ["to", "too", "for", "won", "tree"].contains(last) ? nil : $0 }) {
             n = v; t.removeLast()

@@ -308,14 +308,14 @@ final class VocalFollow {
                 guard self.hearing === h else { await h.cancel(); return }
                 self.running = true
                 let name = device.isEmpty ? "the default input" : (AudioInputs.inputs().first { $0.uid == device }?.name ?? "the chosen input")
-                self.status = "Listening to \(name), " + (channel == 0 ? "all channels" : "channel \(channel)")
-                Live.shared.log("Singer: \(self.status.prefix(1).lowercased() + self.status.dropFirst())")
+                self.status = L10n.t("Listening to \(name), ") + (channel == 0 ? "all channels" : L10n.t("channel \(channel)"))
+                Live.shared.log(L10n.t("Singer: \(self.status.prefix(1).lowercased() + self.status.dropFirst())"))
                 self.tick = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { _ in
                     MainActor.assumeIsolated { VocalFollow.shared.check() }
                 }
             } catch {
-                self.status = "Can't hear the singer: \(error.localizedDescription)"
-                Live.shared.log("Singer: \(self.status)")
+                self.status = L10n.t("Can't hear the singer: \(error.localizedDescription)")
+                Live.shared.log(L10n.t("Singer: \(self.status)"))
                 await h.cancel()
                 if self.hearing === h { self.hearing = nil }
             }
@@ -353,7 +353,7 @@ final class VocalFollow {
         }
         if let f = follower {
             let words = f.slides.indices.contains(f.index) ? f.slides[f.index].count : 0
-            state = "\(p.name) · slide \(f.index + 1)" + (words == 0 ? " · blank" : " · \(f.progress) of \(words) words") + (f.locked ? " · locked" : " · listening")
+            state = L10n.t("\(p.name) · slide \(f.index + 1)") + (words == 0 ? " · blank" : L10n.t(" · \(f.progress) of \(words) words")) + (f.locked ? " · locked" : " · listening")
                 + String(format: " · heard %.1f s late, %.2f s a word", latency, wordGap)
         }
         return true
@@ -411,7 +411,7 @@ final class VocalFollow {
         let words = Array((settled + guess).suffix(VocalFollower.tailWords))
         tail = words
         guard sync() else { findSong(); return }
-        if case .go(let j) = follower?.place(words, at: t) { put(j, why: "heard \u{201C}\(words.suffix(3).joined(separator: " "))\u{201D}") }
+        if case .go(let j) = follower?.place(words, at: t) { put(j, why: L10n.t("heard \u{201C}\(words.suffix(3).joined(separator: " "))\u{201D}")) }
     }
 
     /// No song is up: the last four words heard, in one slide of one song in the service on screen, put
@@ -437,8 +437,8 @@ final class VocalFollow {
         live.perform(.triggerPlaylistItem(playlist: plID, item: h.item, slide: h.slide), source: "singer")
         tail = []
         let name = store.presentation(pid)?.name ?? "the song"
-        lastMove = "Found \(name), slide \(h.slide + 1)"
-        Live.shared.log("Singer: found \(name), slide \(h.slide + 1) (heard \u{201C}\(t.joined(separator: " "))\u{201D})")
+        lastMove = L10n.t("Found \(name), slide \(h.slide + 1)")
+        Live.shared.log(L10n.t("Singer: found \(name), slide \(h.slide + 1) (heard \u{201C}\(t.joined(separator: " "))\u{201D})"))
     }
 
     private func check() {
@@ -458,7 +458,7 @@ final class VocalFollow {
         } else {
             live.perform(.triggerSlide(presentation: cue.presentationID, index: j), source: "singer")
         }
-        lastMove = "Slide \(j + 1): \(why)"
-        Live.shared.log("Singer: slide \(j + 1) (\(why))")
+        lastMove = L10n.t("Slide \(j + 1): \(why)")
+        Live.shared.log(L10n.t("Singer: slide \(j + 1) (\(why))"))
     }
 }

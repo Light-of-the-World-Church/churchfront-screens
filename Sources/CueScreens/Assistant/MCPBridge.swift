@@ -4,7 +4,7 @@ import Network
 /// The private line between the Claude connector (the `cuescreens-mcp` helper,
 /// started by the Claude app) and this app. It listens on 127.0.0.1 only, on
 /// a port the system picks, and answers only callers holding the token in
-/// ~/Library/Application Support/CueScreens/bridge.json (owner only).
+/// ~/Library/Application Support/Ekrani/bridge.json (owner only).
 ///
 /// One JSON object per line each way:
 ///   {"token": "...", "op": "list"}                         -> {"tools": [...], "instructions": "..."}
@@ -14,12 +14,15 @@ final class MCPBridge {
     static let shared = MCPBridge()
 
     private var listener: NWListener?
+    private var keeper: Timer?
     private let token = MCPBridge.randomToken()
     private(set) var port: UInt16 = 0
+    /// Ours: when the connector last asked this copy something, for Settings.
+    private(set) var lastHeard: Date?
 
     static var infoFile: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("CueScreens/bridge.json")
+            .appendingPathComponent(AppIdentity.supportFolder + "/bridge.json")
     }
 
     func start() {
@@ -29,8 +32,8 @@ final class MCPBridge {
         // Every headless test copy, not only the tool test: the bugfix test wrote bridge.json over the running
         // app's and removed it on exit (scripts lost the connector until a relaunch).
         let env = ProcessInfo.processInfo.environment
-        guard ["CUESCREENS_TOOLTEST", "CUESCREENS_BUGFIXTEST", "CUESCREENS_VIEWTEST", "CUESCREENS_SNAPSHOT"]
-                .allSatisfy({ env[$0] == nil }) else { return }
+        // Ours: every test, by its kind of name. A list of four let the newer ones through, and they did just that.
+        guard !TestCopy.on, env["CUESCREENS_SNAPSHOT"] == nil else { return }
         let params = NWParameters.tcp
         params.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
         params.acceptLocalOnly = true
@@ -48,12 +51,26 @@ final class MCPBridge {
         }
         l.start(queue: .main)
         listener = l
+        // Ours: the file is how the connector finds this copy. If something took it away it is written again, or the connector would say the
+        // app isn't running while it is.
+        keeper = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { _ in
+            MainActor.assumeIsolated {
+                if MCPBridge.shared.port != 0, MCPBridge.isLost(try? Data(contentsOf: MCPBridge.infoFile), alive: { kill(pid_t($0), 0) == 0 }) { MCPBridge.shared.writeInfo() }
+            }
+        }
+    }
+
+    /// The file is gone, can't be read, or names a copy that has closed. Another copy's file, while that one is open, is left alone.
+    static func isLost(_ data: Data?, alive: (Int) -> Bool) -> Bool {
+        guard let data, let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any], o["port"] is Int, let pid = o["pid"] as? Int else { return true }
+        return !alive(pid)
     }
 
     func stop() {
         guard listener != nil else { return }      // a test copy never wrote the file: leave the running app's alone
         listener?.cancel()
         listener = nil
+        keeper?.invalidate(); keeper = nil
         // Only this copy's file: a newer copy may already have written its own.
         if let data = try? Data(contentsOf: Self.infoFile),
            let info = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -101,6 +118,7 @@ final class MCPBridge {
         var reply: [String: Any]
         if let req = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
            let t = req["token"] as? String, t == token {
+            lastHeard = Date()
             switch req["op"] as? String {
             case "list":
                 reply = ["tools": Self.mcpTools(), "instructions": Connector.instructions]

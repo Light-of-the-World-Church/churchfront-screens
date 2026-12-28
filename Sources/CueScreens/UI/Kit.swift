@@ -6,23 +6,24 @@ import SwiftUI
 
 /// The switch between Operator, Programmer, Engineer and Broadcast, always in the toolbar.
 struct ModeSwitch: View {
+    var tight = false
     var ui = UIState.shared
     var body: some View {
         HStack(spacing: 2) {
             ForEach(UIState.Mode.visible) { m in
                 let on = ui.mode == m
                 Button { ui.mode = m } label: {
-                    Text(m.rawValue.uppercased())
-                        .font(Signal.sans(10.5, .bold)).tracking(10.5 * 0.08)
+                    Text(L10n.t(m.rawValue + "##mode").uppercased())
+                        .font(Signal.sans(10.5, .bold)).tracking(tight ? 0 : 10.5 * 0.08).centeredOnCaps(10.5)
                         .lineLimit(1).fixedSize()
                         .foregroundStyle(on ? Signal.accent : Signal.inkSubtle)
-                        .padding(.horizontal, 10).frame(height: 24)
+                        .padding(.horizontal, tight ? 7 : 10).frame(height: 24)
                         .background(Capsule().fill(on ? Signal.surfaceRaised : .clear))
                         .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
                 .help(m.help)
-                .accessibilityLabel(m.rawValue)
+                .accessibilityLabel(L10n.t(m.rawValue + "##mode"))
             }
         }
         .padding(3)
@@ -40,9 +41,9 @@ struct PageHeader<Trailing: View>: View {
     var body: some View {
         HStack(alignment: .bottom, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(eyebrow.uppercased()).font(Signal.eyebrow).tracking(11 * 0.14).foregroundStyle(Signal.accent)
-                Text(title.uppercased()).font(Signal.sans(20, .bold)).tracking(0.4)
-                if let subtitle { Text(subtitle).font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle) }
+                Text(L10n.t(eyebrow).uppercased()).font(Signal.eyebrow).tracking(11 * 0.14).foregroundStyle(Signal.accent)
+                Text(L10n.t(title).uppercased()).font(Signal.sans(20, .bold)).tracking(0.4)
+                if let subtitle { Text(L10n.t(subtitle)).font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle) }
             }
             Spacer(minLength: 12)
             trailing
@@ -67,7 +68,7 @@ struct KitPanel<Content: View, Trailing: View>: View {
             if let title {
                 HStack(spacing: 10) {
                     LabelText(title, size: 11).foregroundStyle(Signal.ink)
-                    if let note { Text(note).font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).lineLimit(1) }
+                    if let note { Text(L10n.t(note)).font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).lineLimit(1) }
                     Spacer(minLength: 8)
                     trailing
                 }
@@ -94,9 +95,9 @@ struct SectionLabel: View {
     init(_ text: String, trailing: String? = nil) { self.text = text; self.trailing = trailing }
     var body: some View {
         HStack {
-            Text(text.uppercased()).font(Signal.sans(10, .bold)).tracking(10 * 0.14).foregroundStyle(Signal.inkSubtle)
+            Text(L10n.t(text).uppercased()).font(Signal.sans(10, .bold)).tracking(10 * 0.14).foregroundStyle(Signal.inkSubtle)
             Spacer(minLength: 6)
-            if let trailing { Text(trailing).font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle) }
+            if let trailing { Text(L10n.t(trailing)).font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle) }
         }
     }
 }
@@ -108,7 +109,7 @@ struct KindTag: View {
     var filled = false
     init(_ text: String, tint: Color = Signal.accent, filled: Bool = false) { self.text = text; self.tint = tint; self.filled = filled }
     var body: some View {
-        Text(text.uppercased())
+        Text(L10n.t(text).uppercased())
             .font(Signal.sans(9, .bold)).tracking(0.9)
             .foregroundStyle(tint)
             .padding(.horizontal, 6).frame(minWidth: 52, minHeight: 18)
@@ -131,7 +132,7 @@ struct StatusChip: View {
         case .live: (Signal.onDanger, Signal.program)
         case .off: (Signal.inkSubtle, Signal.surfaceRaised)
         }
-        Text(text.uppercased())
+        Text(L10n.t(text).uppercased())
             .font(Signal.sans(10, .bold)).tracking(0.9)
             .foregroundStyle(fg)
             .padding(.horizontal, 8).frame(height: 22)
@@ -146,7 +147,7 @@ struct FieldRow<Value: View>: View {
     init(_ label: String, @ViewBuilder value: () -> Value) { self.label = label; self.value = value() }
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(label).font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle).frame(width: 100, alignment: .leading)
+            Text(L10n.t(label)).font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle).frame(width: 100, alignment: .leading)
             value.font(Signal.sans(12)).frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -163,7 +164,7 @@ struct NavRow: View {
         Button(action: action) {
             HStack(spacing: 10) {
                 Image(systemName: icon).font(.system(size: 13)).frame(width: 18)
-                Text(title).font(Signal.sans(13, selected ? .semibold : .regular))
+                Text(L10n.t(title)).font(Signal.sans(13, selected ? .semibold : .regular))
                 Spacer(minLength: 4)
                 if let count { Text(count).font(Signal.mono(10)) .foregroundStyle(selected ? Signal.accent : Signal.inkSubtle) }
             }
@@ -188,7 +189,7 @@ struct PageNav<Content: View>: View {
             Spacer(minLength: 0)
             if let footnote {
                 Hairline()
-                Text(footnote).font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
+                Text(L10n.t(footnote)).font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
                     .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 8).padding(.vertical, 10)
             }
         }
@@ -223,8 +224,8 @@ struct InspectorTitle: View {
     var title: String
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(eyebrow.uppercased()).font(Signal.sans(10, .bold)).tracking(1.4).foregroundStyle(Signal.accent)
-            Text(title).font(Signal.sans(17, .bold)).lineLimit(2)
+            Text(L10n.t(eyebrow).uppercased()).font(Signal.sans(10, .bold)).tracking(1.4).foregroundStyle(Signal.accent)
+            Text(L10n.t(title)).font(Signal.sans(17, .bold)).lineLimit(2)
         }
     }
 }
@@ -248,7 +249,7 @@ extension View {
 struct EmptyNote: View {
     var text: String
     var body: some View {
-        Text(text).font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle)
+        Text(L10n.t(text)).font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading).padding(14)
     }

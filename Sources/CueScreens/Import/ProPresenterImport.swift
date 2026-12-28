@@ -7,9 +7,9 @@ enum ImportError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .unreadable(let s): "Could not read \(s)."
-        case .notAPresentation(let s): "\(s) is not a ProPresenter presentation."
-        case .unsupported(let s): "\(s) is not a format this app can import."
+        case .unreadable(let s): L10n.t("Could not read \(s).")
+        case .notAPresentation(let s): L10n.t("\(s) is not a ProPresenter presentation.")
+        case .unsupported(let s): L10n.t("\(s) is not a format this app can import.")
         }
     }
 }
@@ -59,12 +59,12 @@ enum ProPresenterImport {
     static func presentation(from data: Data, url: URL? = nil) throws -> Presentation {
         let fileName = cleanTitle(url?.deletingPathExtension().lastPathComponent ?? "Untitled")
         if data.starts(with: Array("<?xml".utf8)) || data.starts(with: Array("<RVPresentationDocument".utf8)) {
-            throw ImportError.unsupported("A ProPresenter 6 file (\(url?.lastPathComponent ?? "XML"))")
+            throw ImportError.unsupported(L10n.t("A ProPresenter 6 file (\(url?.lastPathComponent ?? "XML"))"))
         }
         let m = PBMessage(data)
         // A real presentation has a uuid (2) and a name (3), or at least cues.
         guard m.fields.count > 0, m.has(13) || m.has(12) || (m.has(2) && m.string(3) != nil) else {
-            throw ImportError.notAPresentation(url?.lastPathComponent ?? "The file")
+            throw ImportError.notAPresentation(url?.lastPathComponent ?? L10n.t("The file"))
         }
 
         var ids = IDMap()
@@ -98,7 +98,7 @@ enum ProPresenterImport {
         for (gi, g) in m.messages(12).enumerated() {
             let info = g.message(1)
             let gkey = info?.message(1)?.string(1) ?? "group-\(gi)"
-            let gname = nonEmpty(info?.string(2)) ?? "Group \(gi + 1)"
+            let gname = nonEmpty(info?.string(2)) ?? L10n.t("Group \(gi + 1)")
             let color = info?.message(3).flatMap(color(from:)) ?? SlideGroup.defaultColor(for: gname)
             var group = SlideGroup(id: ids.id(gkey), name: gname, color: color)
             for ref in g.messages(2) {
@@ -112,7 +112,7 @@ enum ProPresenterImport {
         // Cues no group holds (rare; older files) still come across.
         let loose = cues.filter { !used.contains($0.key) }.map(\.slide)
         if !loose.isEmpty {
-            p.groups.append(SlideGroup(name: p.groups.isEmpty ? "Slides" : "Other Slides",
+            p.groups.append(SlideGroup(name: p.groups.isEmpty ? "Slides" : L10n.t("Other Slides"),
                                        color: SlideGroup.defaultColor(for: ""), slides: loose))
         }
 
@@ -121,18 +121,19 @@ enum ProPresenterImport {
         for (ai, a) in m.messages(11).enumerated() {
             let akey = a.message(1)?.string(1) ?? "arrangement-\(ai)"
             let refs = a.messages(3).compactMap { $0.string(1) }.compactMap { ids.existing($0) }.filter { groupIDs.contains($0) }
-            p.arrangements.append(Arrangement(id: ids.id(akey), name: nonEmpty(a.string(2)) ?? "Arrangement \(ai + 1)",
+            p.arrangements.append(Arrangement(id: ids.id(akey), name: nonEmpty(a.string(2)) ?? L10n.t("Arrangement \(ai + 1)"),
                                               groupIDs: refs))
         }
         if let sel = m.message(10)?.string(1), let id = ids.existing(sel), p.arrangements.contains(where: { $0.id == id }) {
             p.arrangementID = id
-        } else if let first = p.arrangements.first(where: { !$0.groupIDs.isEmpty }) {
+        } else if !keepsLook, let first = p.arrangements.first(where: { !$0.groupIDs.isEmpty }) {
             // MultiTracks files carry a "Full" arrangement but select none; sing it, not the file order.
             p.arrangementID = first.id
         }
 
         p.kind = kind(of: p, url: url)
         p.themeID = nil   // follows its type's theme
+        if keepsLook { p.slideTransition = ProPresenterLook.transition(m.message(18)) }
         if let url, let d = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate {
             p.modified = d
         }
@@ -153,12 +154,19 @@ enum ProPresenterImport {
             if let slide = a.message(23) {
                 if label.isEmpty { label = a.message(3)?.string(2) ?? "" }
                 if let ps = slide.message(2) {
-                    s.elements = elements(from: ps.message(1))
+                    s.elements = elements(from: ps.message(1), media: media)
+                    if keepsLook {
+                        s.background = ProPresenterLook.background(of: ps.message(1))
+                        s.transition = ProPresenterLook.transition(ps.message(5))
+                    }
+                    s.design = design(of: ps.message(1))
                     s.chords = chords(from: ps.message(1))
                     if let n = ps.message(2)?.data(1) {
                         s.notes = RTF.plainText(n)
                     }
                 }
+            } else if let t = a.message(25) {
+                if a.bool(6) == true { s.actions += timer(t) }
             } else if type == 2 || a.has(20) {
                 if s.media == nil, let ref = media.resolve(a.message(20)) { s.media = ref }
             }
@@ -167,13 +175,50 @@ enum ProPresenterImport {
         return s
     }
 
-    static func elements(from base: PBMessage?) -> [SlideElement] {
+    /// Ours: a slide that starts, stops or resets a timer: {2 what: 0 start, 1 stop, 2 reset, 3 from its start, 4 stop and reset, 4 {1 {1 id}, 2 name}, 10 {1 {1 seconds}}}.
+    /// A timer the library hasn't got yet is made.
+    static func timer(_ m: PBMessage) -> [Action] {
+        guard let ref = m.message(4), let name = nonEmpty(ref.string(2)) else { return [] }
+        let theirs = ref.message(1)?.string(1).flatMap(UUID.init(uuidString:)) ?? UUID(), seconds = m.message(10)?.message(1)?.double(1)
+        func find() -> UUID {
+            MainActor.assumeIsolated {
+                let all = Store.shared.show.timers
+                if let t = all.first(where: { $0.id == theirs }) ?? all.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) { return t.id }
+                Store.shared.editShow { $0.timers.append(TimerDef(id: theirs, name: name, duration: seconds ?? 300)) }
+                return theirs
+            }
+        }
+        let id = Thread.isMainThread ? find() : DispatchQueue.main.sync(execute: find)
+        switch m.int(2) ?? 0 {
+        case 0: return [.startTimer(id)]
+        case 1: return [.stopTimer(id)]
+        case 2: return [.resetTimer(id)]
+        case 3: return seconds.map { [.startTimerFrom(id, $0)] } ?? [.resetTimer(id), .startTimer(id)]
+        case 4: return [.stopTimer(id), .resetTimer(id)]
+        default: return []
+        }
+    }
+
+    /// Ours: the design size of a slide that isn't 16:9, so words made for an LED wall keep their place and size.
+    static func design(of base: PBMessage?) -> DesignSize? {
+        guard let size = base?.message(6), let w = size.double(1), let h = size.double(2) else { return nil }
+        return DesignSize.forPixels(w, h)
+    }
+
+    /// Ours: keep each slide as ProPresenter shows it (its own font, size and place; its own order when no arrangement is chosen).
+    nonisolated(unsafe) static var keepsLook = false
+
+    static func elements(from base: PBMessage?, media: MediaResolver? = nil) -> [SlideElement] {
         guard let base else { return [] }
         let size = base.message(6)
         let sw = positive(size?.double(1)) ?? canvasSize.width
         let sh = positive(size?.double(2)) ?? canvasSize.height
-        let sx = canvasSize.width / sw, sy = canvasSize.height / sh
+        let own = design(of: base)
+        let sx = own.map { $0.w / sw } ?? canvasSize.width / sw, sy = canvasSize.height / sh
         let scale = min(sx, sy)
+        if keepsLook {
+            return ProPresenterLook.elements(from: base, sx: sx, sy: sy, slide: CGSize(width: sw, height: sh), media: media ?? MediaResolver(presentationURL: nil))
+        }
 
         struct Found { var text: String; var box: Box; var style: TextStyle? }
         var found: [Found] = []
@@ -195,6 +240,8 @@ enum ProPresenterImport {
                     else if let n = nonEmpty(font.string(1)), style!.font == "Helvetica" { style!.font = n }
                     if let n = font.string(1), style!.weight == 400 { style!.weight = RTF.weight(named: n) }
                 }
+                // Capitals are a setting of the words in ProPresenter, not letters in the text.
+                if t.message(3)?.int(2) == 1 { style!.uppercase = true }
                 switch t.int(6) ?? 0 {
                 case 0: style!.vAlign = .top
                 case 2: style!.vAlign = .bottom
@@ -203,7 +250,7 @@ enum ProPresenterImport {
             }
             found.append(Found(text: text, box: box, style: style))
         }
-        if found.count == 1 {
+        if found.count == 1, own == nil, !keepsLook {
             // One block of words follows the theme.
             return [SlideElement(text: found[0].text, box: .safe)]
         }
@@ -261,6 +308,8 @@ enum ProPresenterImport {
         if !p.ccli.songNumber.isEmpty || !p.ccli.author.isEmpty { return .song }
         let songLike = !p.groups.filter { LyricParser.sectionName($0.name) != nil || isSectionLike($0.name) }.isEmpty
         if folder.contains("song") || folder.contains("worship") { return songLike || p.groups.count > 1 ? .song : .other }
+        if folder.contains("песни") { return .song }          // ours: the library names of this church
+        if folder.contains("библия") { return .scripture }
         if folder.contains("message") || folder.contains("sermon") { return .message }
         let elements = ["loop", "countdown", "bumper", "video", "walk-in", "walk in", "walk-out", "walk out",
                         "closing", "offering", "welcome", "lobby", "pre-service", "post-service", "intro", "outro"]
@@ -275,7 +324,7 @@ enum ProPresenterImport {
 
     /// Group names ProPresenter uses that the lyric parser does not know.
     static func isSectionLike(_ name: String) -> Bool {
-        let n = name.lowercased().replacingOccurrences(of: " ", with: "").replacingOccurrences(of: "-", with: "")
+        let n = SongParts.english(name).lowercased().replacingOccurrences(of: " ", with: "").replacingOccurrences(of: "-", with: "")
         return ["verse", "chorus", "prechorus", "bridge", "refrain", "tag", "vamp", "interlude", "turnaround"]
             .contains { n.hasPrefix($0) }
     }
@@ -345,7 +394,14 @@ struct MediaResolver {
     }
 
     func resolve(_ action: PBMessage?) -> MediaRef? {
-        guard let media = action?.message(5), let u = media.message(2) else { return nil }
+        guard var m = file(action?.message(5)?.message(2)) else { return nil }
+        if ProPresenterImport.keepsLook, let a = ProPresenterLook.adjust(action?.message(5)) { m.adjust = a }
+        return m
+    }
+
+    /// The file a ProPresenter URL message names, wherever it is on this Mac.
+    func file(_ url: PBMessage?) -> MediaRef? {
+        guard let u = url else { return nil }
         let fm = FileManager.default
         var candidates: [String] = []
         if let abs = u.string(1) {

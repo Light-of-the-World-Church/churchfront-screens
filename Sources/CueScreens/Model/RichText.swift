@@ -17,11 +17,19 @@ struct TextSpan: Codable, Hashable {
     var highlight: RGBA? = nil
     var scale: Double? = nil             // size, as a share of the box's size
     var font: String? = nil
+    var weight: Int? = nil               // ours: 100 to 900
+    var face: String? = nil              // ours: the exact font face (AvenirNext-Bold)
+    var tracking: Double? = nil          // ours: letter spacing, points
+    var raise: Double? = nil             // ours: raised (or lowered) by a share of the box's size
+    var gradient: TextGradient? = nil    // ours
+    var align: RunAlign? = nil           // ours: this paragraph
+    var upper: Bool? = nil               // ours: capitals, whatever was typed; false keeps it as typed
 
     init(text: String, look: RunLook = RunLook()) {
         self.text = text
         bold = look.bold; italic = look.italic; underline = look.underline; strike = look.strike
         color = look.color; highlight = look.highlight; scale = look.scale; font = look.font
+        weight = look.weight; face = look.face; tracking = look.tracking; raise = look.raise; gradient = look.gradient; align = look.align; upper = look.upper
     }
 
     init(from decoder: Decoder) throws {
@@ -35,10 +43,18 @@ struct TextSpan: Codable, Hashable {
         highlight = try? c.decode(RGBA.self, forKey: .highlight)
         scale = try? c.decode(Double.self, forKey: .scale)
         font = try? c.decode(String.self, forKey: .font)
+        weight = try? c.decode(Int.self, forKey: .weight)
+        face = try? c.decode(String.self, forKey: .face)
+        tracking = try? c.decode(Double.self, forKey: .tracking)
+        raise = try? c.decode(Double.self, forKey: .raise)
+        gradient = try? c.decode(TextGradient.self, forKey: .gradient)
+        align = try? c.decode(RunAlign.self, forKey: .align)
+        upper = try? c.decode(Bool.self, forKey: .upper)
     }
 
     var look: RunLook {
-        RunLook(bold: bold, italic: italic, underline: underline, strike: strike, color: color, highlight: highlight, scale: scale, font: font)
+        RunLook(bold: bold, italic: italic, underline: underline, strike: strike, color: color, highlight: highlight, scale: scale, font: font,
+                weight: weight, face: face, tracking: tracking, raise: raise, gradient: gradient, align: align, upper: upper)
     }
 }
 
@@ -52,6 +68,13 @@ struct RunLook: Hashable {
     var highlight: RGBA? = nil
     var scale: Double? = nil
     var font: String? = nil
+    var weight: Int? = nil               // ours: 100 to 900
+    var face: String? = nil              // ours: the exact font face (AvenirNext-Bold)
+    var tracking: Double? = nil          // ours: letter spacing, points
+    var raise: Double? = nil             // ours: raised (or lowered) by a share of the box's size
+    var gradient: TextGradient? = nil    // ours
+    var align: RunAlign? = nil           // ours: this paragraph
+    var upper: Bool? = nil               // ours: capitals, whatever was typed; false keeps it as typed
 
     var isPlain: Bool { self == RunLook() }
 }
@@ -143,6 +166,13 @@ enum RichText {
             if l.highlight != c.highlight { c.highlight = nil }
             if l.scale != c.scale { c.scale = nil }
             if l.font != c.font { c.font = nil }
+            if l.weight != c.weight { c.weight = nil }
+            if l.face != c.face { c.face = nil }
+            if l.tracking != c.tracking { c.tracking = nil }
+            if l.raise != c.raise { c.raise = nil }
+            if l.gradient != c.gradient { c.gradient = nil }
+            if l.align != c.align { c.align = nil }
+            if l.upper != c.upper { c.upper = nil }
         }
         return c
     }

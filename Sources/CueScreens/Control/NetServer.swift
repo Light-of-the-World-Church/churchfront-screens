@@ -53,7 +53,7 @@ class NetServer: @unchecked Sendable {
     private func open(attempt: Int, generation gen: Int) {
         closeAll()
         guard let p = Outbound.port(port) else {
-            report("Port \(port) is not valid")
+            report(L10n.t("Port \(port) is not valid"))
             return
         }
         let params: NWParameters = udp ? .udp : .tcp
@@ -70,13 +70,13 @@ class NetServer: @unchecked Sendable {
             guard let self else { return }
             switch state {
             case .ready:
-                self.report("Listening on \(port)")
-                controlLog("\(self.name) listening on port \(port)")
+                self.report(L10n.t("Listening on \(port)"))
+                controlLog(L10n.t("\(self.name) listening on port \(port)"))
             case .failed(let err):
                 l.cancel()
-                self.failed(err.localizedDescription, attempt: attempt, generation: gen)
+                self.failed(NetWords.of(err), attempt: attempt, generation: gen)
             case .waiting(let err):
-                self.report("Waiting for the network: \(err.localizedDescription)")
+                self.report(L10n.t("Waiting for the network: \(NetWords.of(err))"))
             default:
                 break
             }
@@ -96,8 +96,8 @@ class NetServer: @unchecked Sendable {
                 self.open(attempt: attempt + 1, generation: gen)
             }
         } else {
-            report("Could not listen on \(port): \(message)")
-            controlLog("\(name) could not listen on port \(port): \(message)")
+            report(L10n.t("Could not listen on \(port): \(message)"))
+            controlLog(L10n.t("\(name) could not listen on port \(port): \(message)"))
         }
     }
 
@@ -107,7 +107,7 @@ class NetServer: @unchecked Sendable {
         // Another computer only when the operator allowed it (NetAccess); refused before a byte is read.
         guard NetAccess.allows(c.endpoint) else {
             c.cancel()
-            controlLog("\(name) refused \(NetServer.peer(c)): control from other computers is off or it isn't listed")
+            controlLog(L10n.t("\(name) refused \(NetServer.peer(c)): control from other computers is off or it isn't listed"))
             return
         }
         let key = ObjectIdentifier(c)
@@ -141,7 +141,7 @@ class NetServer: @unchecked Sendable {
     func revalidate() {
         queue.async {
             for c in Array(self.connections.values) where !NetAccess.allows(c.endpoint) {
-                controlLog("\(self.name) closed \(NetServer.peer(c)): no longer allowed by the access settings")
+                controlLog(L10n.t("\(self.name) closed \(NetServer.peer(c)): no longer allowed by the access settings"))
                 self.close(c)
             }
         }

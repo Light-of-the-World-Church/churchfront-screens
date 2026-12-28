@@ -135,12 +135,12 @@ final class Broadcast {
     func targets() throws -> [(Destination, String)] {
         try destinations.sorted { $0.rawValue < $1.rawValue }.map { d in
             let server = (d == .custom ? customServer : d.server).trimmingCharacters(in: .whitespaces)
-            guard !server.isEmpty else { throw Problem("Give the RTMP address for the custom destination.") }
+            guard !server.isEmpty else { throw Problem(L10n.t("Give the RTMP address for the custom destination.")) }
             // ffmpeg would also write to files or extra outputs given another kind of address (security review).
-            guard Self.isStreamAddress(server) else { throw Problem("The stream address has to start with rtmp:// or rtmps://.") }
+            guard Self.isStreamAddress(server) else { throw Problem(L10n.t("The stream address has to start with rtmp:// or rtmps://.")) }
             let key = Keychain.get(Self.keyAccount + "." + d.rawValue)
-            if d != .custom && (key ?? "").isEmpty { throw Problem("Add the \(d.rawValue) stream key first.") }
-            if let key, !Self.isSafeKey(key) { throw Problem("The \(d.rawValue) stream key has characters a stream key can't have.") }
+            if d != .custom && (key ?? "").isEmpty { throw Problem(L10n.t("Add the \(d.rawValue) stream key first.")) }
+            if let key, !Self.isSafeKey(key) { throw Problem(L10n.t("The \(d.rawValue) stream key has characters a stream key can't have.")) }
             return (d, key.map { server.hasSuffix("/") ? server + $0 : server + "/" + $0 } ?? server)
         }
     }
@@ -171,6 +171,9 @@ final class Broadcast {
     }
 
     static var ffmpeg: String? {
+        #if DEBUG
+        if let test = ProcessInfo.processInfo.environment["CUESCREENS_FFMPEG"] { return test }     // ours: a stand-in, so a test sends nothing out
+        #endif
         let beside = Bundle.main.bundleURL.deletingLastPathComponent().appendingPathComponent("ffmpeg").path
         let inside = Bundle.main.resourceURL?.appendingPathComponent("ffmpeg").path ?? ""
         return [inside, beside, "/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg"].first { FileManager.default.isExecutableFile(atPath: $0) }
@@ -186,7 +189,7 @@ final class Broadcast {
 
     private func ensurePipeline() throws {
         guard compositor == nil else { return }
-        guard let s = screen else { throw Problem("There's no screen to send. Add one in Screen Setup.") }
+        guard let s = screen else { throw Problem(L10n.t("There's no screen to send. Add one in Screen Setup.")) }
         let c = FrameCompositor(screenID: s.id, width: 1920, height: 1080, frameRate: Double(enabled ? preset.fps : 30), keying: false)
         c.start()
         compositor = c
@@ -231,7 +234,7 @@ final class Broadcast {
         recordingURL = url
         recordStarted = Date()
         lastError = nil
-        Live.shared.log("Recording \(screen?.name ?? "the program") to \(url.lastPathComponent)")
+        Live.shared.log(L10n.t("Recording \(screen?.name ?? "the program") to \(url.lastPathComponent)"))
     }
 
     func stopRecording() {
@@ -241,7 +244,7 @@ final class Broadcast {
         recorder = nil
         recording = false
         r.finish { url in
-            Task { @MainActor in Live.shared.log("Saved \(url.lastPathComponent)") }
+            Task { @MainActor in Live.shared.log(L10n.t("Saved \(url.lastPathComponent)")) }
         }
         teardownIfIdle()
     }
@@ -249,20 +252,20 @@ final class Broadcast {
     func startStreaming(key given: String? = nil) throws {
         guard !streaming else { return }
         guard let ff = Self.ffmpeg else {
-            throw Problem("Streaming needs ffmpeg on this Mac (brew install ffmpeg), or ffmpeg placed beside Churchfront Screens.")
+            throw Problem(L10n.t("Streaming needs ffmpeg on this Mac (brew install ffmpeg), or ffmpeg placed beside \(AppIdentity.name)."))
         }
         var urls: [String]
         if enabled {
             // Broadcast mode sends to every destination that's on, from one encode.
-            guard streamScreen != nil else { throw Problem("Pick the stream screen in Stream, Setup first.") }
+            guard streamScreen != nil else { throw Problem(L10n.t("Pick the stream screen in Stream, Setup first.")) }
             let t = try targets()
-            guard !t.isEmpty else { throw Problem("Turn on at least one destination.") }
+            guard !t.isEmpty else { throw Problem(L10n.t("Turn on at least one destination.")) }
             urls = t.map(\.1)
         } else {
             let key = given ?? Keychain.get(Self.keyAccount + "." + destination.rawValue)
             let server = destination == .custom ? customServer : destination.server
-            guard !server.isEmpty else { throw Problem("Give the RTMP address for a custom destination.") }
-            if destination != .custom && key == nil { throw Problem("Add the \(destination.rawValue) stream key first.") }
+            guard !server.isEmpty else { throw Problem(L10n.t("Give the RTMP address for a custom destination.")) }
+            if destination != .custom && key == nil { throw Problem(L10n.t("Add the \(destination.rawValue) stream key first.")) }
             urls = [key.map { server.hasSuffix("/") ? server + $0 : server + "/" + $0 } ?? server]
         }
         try ensurePipeline()
@@ -275,7 +278,7 @@ final class Broadcast {
             Task { @MainActor in
                 guard let self, self.streaming else { return }
                 self.lastError = message
-                Live.shared.log("Stream: \(message)")
+                Live.shared.log(L10n.t("Stream: \(message)"))
                 self.stopStreaming()
             }
         }
@@ -284,7 +287,7 @@ final class Broadcast {
         streaming = true
         streamStarted = Date()
         lastError = nil
-        Live.shared.log("Streaming \(screen?.name ?? "the program") to " + (enabled ? destinations.map(\.rawValue).sorted().joined(separator: ", ") : destination.rawValue))
+        Live.shared.log(L10n.t("Streaming \(screen?.name ?? "the program") to ") + (enabled ? destinations.map(\.rawValue).sorted().joined(separator: ", ") : destination.rawValue))
     }
 
     func stopStreaming() {
@@ -335,7 +338,7 @@ final class Recorder: FrameSink, AudioSink, @unchecked Sendable {
         } else {
             audioIn = nil
         }
-        guard writer.startWriting() else { throw writer.error ?? Broadcast.Problem("Couldn't start the recording.") }
+        guard writer.startWriting() else { throw writer.error ?? Broadcast.Problem(L10n.t("Couldn't start the recording.")) }
     }
 
     private func now() -> CMTime { CMClockGetTime(CMClockGetHostTimeClock()) }
@@ -428,9 +431,10 @@ final class Streamer: FrameSink, @unchecked Sendable {
         process.standardError = err
         process.terminationHandler = { p in
             let msg = String(data: err.fileHandleForReading.availableData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            if p.terminationStatus != 0 { onFail(msg.isEmpty ? "ffmpeg stopped (\(p.terminationStatus))" : String(msg.suffix(300))) }
+            if p.terminationStatus != 0 { onFail(msg.isEmpty ? L10n.t("ffmpeg stopped (\(p.terminationStatus))") : String(msg.suffix(300))) }
         }
         try process.run()
+        _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
     }
 
     func deliver(_ buffer: CVPixelBuffer) {
@@ -450,7 +454,8 @@ final class Streamer: FrameSink, @unchecked Sendable {
         CVPixelBufferUnlockBaseAddress(buffer, .readOnly)
         queue.async { [weak self] in
             guard let self else { return }
-            try? self.input.fileHandleForWriting.write(contentsOf: data)
+            // Ours (issue 40): once ffmpeg is gone nothing more is sent; its last words reach the operator through onFail.
+            do { try self.input.fileHandleForWriting.write(contentsOf: data) } catch { self.lock.lock(); self.open = false; self.lock.unlock() }
             self.lock.lock(); self.pending -= 1; self.lock.unlock()
         }
     }

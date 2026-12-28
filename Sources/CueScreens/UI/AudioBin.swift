@@ -61,31 +61,31 @@ struct AudioBin: View {
     private var sidebar: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 1) {
-                BrowserCaption(title: "Music playlists", action: newPlaylist, actionHelp: "New music playlist")
+                BrowserCaption(title: L10n.t("Music playlists"), action: newPlaylist, actionHelp: L10n.t("New music playlist"))
                 ForEach(store.show.audioPlaylists) { pl in
                     BrowserRow(icon: "music.note.list", title: pl.name, selected: source == .playlist(pl.id),
                                count: pl.tracks.count, live: deck.playlistID == pl.id)
                         .onTapGesture { select(.playlist(pl.id)) }
                         .onTapGesture(count: 2) { Live.shared.perform(.playAudioPlaylist(pl.id)) }
-                        .slideCommand(SlideCommand(title: "Play \(pl.name)", actions: [.playAudioPlaylist(pl.id)]))
-                        .help("Double-click to play this playlist. Drag onto a slide to play it with that slide.")
+                        .slideCommand(SlideCommand(title: L10n.t("Play \(pl.name)"), actions: [.playAudioPlaylist(pl.id)]))
+                        .help(L10n.t("Double-click to play this playlist. Drag onto a slide to play it with that slide."))
                         .dropDestination(for: URL.self) { urls, _ in addTracks(pl.id, urls.compactMap { MediaLibrary.ref($0.path) }) }
                         .contextMenu {
-                            Button("Play") { Live.shared.perform(.playAudioPlaylist(pl.id)) }
-                            Button("Rename…") {
-                                if let n = askForName("Rename playlist", "", pl.name) { edit(pl.id) { $0.name = n } }
+                            Button(L10n.t("Play")) { Live.shared.perform(.playAudioPlaylist(pl.id)) }
+                            Button(L10n.t("Rename…")) {
+                                if let n = askForName(L10n.t("Rename playlist"), "", pl.name) { edit(pl.id) { $0.name = n } }
                             }
                             Divider()
-                            Button("Delete playlist", role: .destructive) { store.editShow { $0.audioPlaylists.removeAll { $0.id == pl.id } } }
+                            Button(L10n.t("Delete playlist"), role: .destructive) { store.editShow { $0.audioPlaylists.removeAll { $0.id == pl.id } } }
                         }
                 }
-                BrowserCaption(title: "Sounds")
-                BrowserRow(icon: "speaker.wave.2", title: "Sounds in the bin", selected: source == .sounds,
+                BrowserCaption(title: L10n.t("Sounds"))
+                BrowserRow(icon: "speaker.wave.2", title: L10n.t("Sounds in the bin"), selected: source == .sounds,
                            count: store.show.media.filter { $0.kind == .audio }.count)
                     .onTapGesture { select(.sounds) }
-                BrowserCaption(title: "Folders", action: linkFolder, actionHelp: "Show a folder here")
+                BrowserCaption(title: L10n.t("Folders"), action: linkFolder, actionHelp: L10n.t("Show a folder here"))
                 if store.show.mediaFolders.isEmpty {
-                    Text("Show a music folder from this Mac here").font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).padding(.horizontal, 10)
+                    Text(L10n.t("Show a music folder from this Mac here")).font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).padding(.horizontal, 10)
                 }
                 ForEach(store.show.mediaFolders) { f in
                     FolderTreeRows(path: f.path, title: f.name, depth: 0, selection: folderSelection, expanded: $expanded, onUnlink: {
@@ -102,11 +102,11 @@ struct AudioBin: View {
 
     private var topBar: some View {
         HStack(spacing: 10) {
-            Text(title).font(Signal.sans(12, .semibold)).lineLimit(1)
+            Text(L10n.t(title)).font(Signal.sans(12, .semibold)).lineLimit(1)
             Spacer(minLength: 8)
             HStack(spacing: 4) {
                 Image(systemName: "magnifyingglass").font(.system(size: 10)).foregroundStyle(Signal.inkSubtle)
-                TextField("Search", text: $search).textFieldStyle(.plain).font(Signal.sans(12)).frame(width: 120)
+                TextField(L10n.t("Search"), text: $search).textFieldStyle(.plain).font(Signal.sans(12)).frame(width: 120)
             }
             .padding(.horizontal, 8).frame(height: 24)
             .background(RoundedRectangle(cornerRadius: Signal.rSM).fill(Signal.surfaceRaised))
@@ -118,8 +118,8 @@ struct AudioBin: View {
 
     private var title: String {
         switch source {
-        case .playlist(let id): return store.show.audioPlaylists.first { $0.id == id }?.name ?? "Music"
-        case .sounds: return "Sounds in the bin"
+        case .playlist(let id): return store.show.audioPlaylists.first { $0.id == id }?.name ?? L10n.t("Music")
+        case .sounds: return L10n.t("Sounds in the bin")
         case .folder(let p): return (p as NSString).lastPathComponent
         }
     }
@@ -130,19 +130,19 @@ struct AudioBin: View {
                 Image(systemName: "music.note").foregroundStyle(Signal.program)
                 Text(m.name).font(Signal.sans(12, .semibold)).lineLimit(1)
                 Text(time(deck.position) + " / " + time(deck.duration)).font(Signal.mono(11)).foregroundStyle(Signal.inkMuted)
-                PillButton(title: "Next", height: 22) { Live.shared.perform(.nextTrack) }.disabled(deck.playlistID == nil)
-                    .help("Skip to the next track in the music playlist")
-                PillButton(title: "Fade out", height: 22) { Live.shared.perform(.stopAudio) }
-                    .help("Fade the music out and stop it")
-                    .slideCommand(SlideCommand(title: "Stop music", actions: [.stopAudio]))
+                PillButton(title: L10n.t("Next"), height: 22) { Live.shared.perform(.nextTrack) }.disabled(deck.playlistID == nil)
+                    .help(L10n.t("Skip to the next track in the music playlist"))
+                PillButton(title: L10n.t("Fade out"), height: 22) { Live.shared.perform(.stopAudio) }
+                    .help(L10n.t("Fade the music out and stop it"))
+                    .slideCommand(SlideCommand(title: L10n.t("Stop music"), actions: [.stopAudio]))
             } else {
-                Text("No music playing").font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle)
+                Text(L10n.t("No music playing")).font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle)
             }
             if let p = deck.problem { Text(p).font(Signal.sans(11)).foregroundStyle(Signal.warning).lineLimit(2) }
             Spacer()
             Image(systemName: "speaker.wave.2").font(.system(size: 11)).foregroundStyle(Signal.inkMuted)
             Slider(value: Binding(get: { Double(deck.volume) }, set: { deck.volume = Float($0) }), in: 0...1).frame(width: 110).controlSize(.mini)
-                .help("Music volume")
+                .help(L10n.t("Music volume"))
             LevelMeter(levels: deck.levels).frame(width: 140, height: 14)
         }
         .frame(height: 26)
@@ -155,19 +155,19 @@ struct AudioBin: View {
         let out = AudioOutput.shared
         let chosen = out.resolvedUID
         let label: String = {
-            if out.missing { return "\(out.chosenName) not connected" }
+            if out.missing { return L10n.t("\(out.chosenName) not connected") }
             if let u = chosen, let d = out.devices.first(where: { $0.uid == u }) { return d.name }
-            return "Mac default (\(out.defaultName))"
+            return L10n.t("Mac default (\(out.defaultName))")
         }()
         return Menu {
             Button { out.choose(nil) } label: {
-                let t = "Mac default (\(out.defaultName))"
+                let t = L10n.t("Mac default (\(out.defaultName))")
                 if out.chosenUID.isEmpty && out.chosenName.isEmpty { Label(t, systemImage: "checkmark") } else { Text(t) }
             }
             Divider()
             ForEach(out.devices) { d in
                 Button { out.choose(d) } label: {
-                    let t = d.channels == 2 ? d.name : "\(d.name) (\(d.channels) channels)"
+                    let t = d.channels == 2 ? d.name : L10n.t("\(d.name) (\(d.channels) channels)")
                     if d.uid == chosen { Label(t, systemImage: "checkmark") } else { Text(t) }
                 }
             }
@@ -175,7 +175,7 @@ struct AudioBin: View {
             HStack(spacing: 4) {
                 Image(systemName: out.missing ? "exclamationmark.triangle.fill" : "hifispeaker")
                     .font(.system(size: 10))
-                Text(label).font(Signal.sans(11, .semibold)).lineLimit(1)
+                Text(L10n.t(label)).font(Signal.sans(11, .semibold)).lineLimit(1)
                 Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold))
             }
             .foregroundStyle(out.missing ? Signal.warning : Signal.inkMuted)
@@ -185,8 +185,8 @@ struct AudioBin: View {
         .menuStyle(.borderlessButton).menuIndicator(.hidden)
         .fixedSize()
         .help(out.missing
-              ? "\(out.chosenName) isn't connected, so the sound is playing through the Mac's default output. It moves back when the device returns."
-              : "Where Churchfront Screens sends its sound: music, slide audio and video sound. Dante Virtual Soundcard's channels 1 and 2 are left and right.")
+              ? L10n.t("\(out.chosenName) isn't connected, so the sound is playing through the Mac's default output. It moves back when the device returns.")
+              : L10n.t("Where \(AppIdentity.name) sends its sound: music, slide audio and video sound. Dante Virtual Soundcard's channels 1 and 2 are left and right."))
     }
 
     // MARK: What's here
@@ -194,15 +194,15 @@ struct AudioBin: View {
     @ViewBuilder private var content: some View {
         switch source {
         case .playlist:
-            if let pl = current { playlistView(pl) } else { emptyView("Make a playlist for walk-in and post-service music. Drop music files here.") }
+            if let pl = current { playlistView(pl) } else { emptyView(L10n.t("Make a playlist for walk-in and post-service music. Drop music files here.")) }
         case .sounds:
             let list = filtered(store.show.media.filter { $0.kind == .audio })
-            if list.isEmpty { emptyView("Sound effects and single tracks you add sit here. Drop audio files here.") }
+            if list.isEmpty { emptyView(L10n.t("Sound effects and single tracks you add sit here. Drop audio files here.")) }
             else { trackList(list, playlistID: nil) }
         case .folder(let p):
             let l = library.listing(p)
             let dirs = l.folders, list = filtered(l.files.filter { $0.kind == .audio })
-            if dirs.isEmpty && list.isEmpty { emptyView("No music or sounds in this folder") }
+            if dirs.isEmpty && list.isEmpty { emptyView(L10n.t("No music or sounds in this folder")) }
             else {
                 ScrollView {
                     LazyVStack(spacing: 0) {
@@ -229,32 +229,32 @@ struct AudioBin: View {
     }
 
     private func emptyView(_ text: String) -> some View {
-        Text(text).font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle).frame(maxWidth: .infinity, maxHeight: .infinity)
+        Text(L10n.t(text)).font(Signal.sans(12)).foregroundStyle(Signal.inkSubtle).frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func playlistView(_ pl: AudioPlaylist) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                Toggle("Shuffle", isOn: Binding(get: { pl.shuffle }, set: { v in edit(pl.id) { $0.shuffle = v } })).toggleStyle(.checkbox)
-                    .help("Play the tracks in a random order")
-                Toggle("Loop", isOn: Binding(get: { pl.loop }, set: { v in edit(pl.id) { $0.loop = v } })).toggleStyle(.checkbox)
-                    .help("Start the playlist again after the last track")
-                Text("Crossfade").foregroundStyle(Signal.inkMuted)
+                Toggle(L10n.t("Shuffle"), isOn: Binding(get: { pl.shuffle }, set: { v in edit(pl.id) { $0.shuffle = v } })).toggleStyle(.checkbox)
+                    .help(L10n.t("Play the tracks in a random order"))
+                Toggle(L10n.t("Loop"), isOn: Binding(get: { pl.loop }, set: { v in edit(pl.id) { $0.loop = v } })).toggleStyle(.checkbox)
+                    .help(L10n.t("Start the playlist again after the last track"))
+                Text(L10n.t("Crossfade")).foregroundStyle(Signal.inkMuted)
                 Stepper("\(Int(pl.crossfade)) s", value: Binding(get: { pl.crossfade }, set: { v in edit(pl.id) { $0.crossfade = v } }), in: 0...12)
-                    .help("Seconds each track fades into the next")
-                Text("\(pl.tracks.count) tracks" + total(pl.tracks)).foregroundStyle(Signal.inkSubtle)
+                    .help(L10n.t("Seconds each track fades into the next"))
+                Text(L10n.t("\(pl.tracks.count) tracks") + total(pl.tracks)).foregroundStyle(Signal.inkSubtle)
                 Spacer()
-                Button("Add music…") { pick(pl.id) }.buttonStyle(.link)
-                PillButton(title: deck.playlistID == pl.id ? "Playing" : "Play", active: deck.playlistID == pl.id, height: 22) {
+                Button(L10n.t("Add music…")) { pick(pl.id) }.buttonStyle(.link)
+                PillButton(title: deck.playlistID == pl.id ? L10n.t("Playing") : L10n.t("Play"), active: deck.playlistID == pl.id, height: 22) {
                     Live.shared.perform(.playAudioPlaylist(pl.id))
                 }
                 .disabled(pl.tracks.isEmpty)
-                .help(deck.playlistID == pl.id ? "Playing now. Click to start it over." : "Play this playlist now")
+                .help(deck.playlistID == pl.id ? L10n.t("Playing now. Click to start it over.") : L10n.t("Play this playlist now"))
             }
             .font(Signal.sans(11))
             .padding(.horizontal, 12).frame(height: 32)
             Hairline()
-            if pl.tracks.isEmpty { emptyView("Drop music files here, drag them from a folder on the left, or Add music") }
+            if pl.tracks.isEmpty { emptyView(L10n.t("Drop music files here, drag them from a folder on the left, or Add music")) }
             else { trackList(filtered(pl.tracks), playlistID: pl.id) }
         }
     }
@@ -287,7 +287,7 @@ struct AudioBin: View {
             Button { Live.shared.perform(.playMedia(t)) } label: {
                 Image(systemName: "play.fill").font(.system(size: 9)).foregroundStyle(Signal.inkMuted)
             }
-            .buttonStyle(.plain).help("Play this track now")
+            .buttonStyle(.plain).help(L10n.t("Play this track now"))
             Text(t.name.replacingOccurrences(of: "." + (t.path as NSString).pathExtension, with: ""))
                 .font(Signal.sans(12, isOn ? .semibold : .regular)).lineLimit(1)
                 .foregroundStyle(isOn ? Signal.ink : Signal.inkMuted)
@@ -299,26 +299,26 @@ struct AudioBin: View {
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { Live.shared.perform(.playMedia(t)) }
         .slideCommand(SlideCommand(title: t.name, media: t))
-        .help("Double-click to play this track now")
+        .help(L10n.t("Double-click to play this track now"))
         .contextMenu {
-            Button("Play now") { Live.shared.perform(.playMedia(t)) }
-            Menu("Add to playlist") {
+            Button(L10n.t("Play now")) { Live.shared.perform(.playMedia(t)) }
+            Menu(L10n.t("Add to playlist")) {
                 ForEach(store.show.audioPlaylists.filter { $0.id != playlistID }) { pl in Button(pl.name) { addTracks(pl.id, [t]) } }
                 Divider()
-                Button("New playlist…") { if let id = newPlaylistID() { addTracks(id, [t]) } }
+                Button(L10n.t("New playlist…")) { if let id = newPlaylistID() { addTracks(id, [t]) } }
             }
             if playlistID == nil && !store.show.media.contains(where: { $0.path == t.path }) {
-                Button("Add to sounds") { store.editShow { $0.media.append(t) } }
+                Button(L10n.t("Add to sounds")) { store.editShow { $0.media.append(t) } }
             }
-            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: t.path)]) }
+            Button(L10n.t("Show in Finder")) { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: t.path)]) }
             if let pid = playlistID {
                 Divider()
-                Button("Move up") { move(pid, t, by: -1) }
-                Button("Move down") { move(pid, t, by: 1) }
-                Button("Remove from playlist", role: .destructive) { edit(pid) { $0.tracks.removeAll { $0.id == t.id } } }
+                Button(L10n.t("Move up")) { move(pid, t, by: -1) }
+                Button(L10n.t("Move down")) { move(pid, t, by: 1) }
+                Button(L10n.t("Remove from playlist"), role: .destructive) { edit(pid) { $0.tracks.removeAll { $0.id == t.id } } }
             } else if case .sounds = source {
                 Divider()
-                Button("Remove from the bin", role: .destructive) { store.editShow { $0.media.removeAll { $0.id == t.id } } }
+                Button(L10n.t("Remove from the bin"), role: .destructive) { store.editShow { $0.media.removeAll { $0.id == t.id } } }
             }
         }
     }
@@ -358,7 +358,7 @@ struct AudioBin: View {
     private func newPlaylist() { _ = newPlaylistID() }
 
     private func newPlaylistID() -> UUID? {
-        guard let name = askForName("New music playlist", "Walk-in, offering, post-service: music that plays on its own.", "Music \(store.show.audioPlaylists.count + 1)") else { return nil }
+        guard let name = askForName(L10n.t("New music playlist"), L10n.t("Walk-in, offering, post-service: music that plays on its own."), L10n.t("Music \(store.show.audioPlaylists.count + 1)")) else { return nil }
         let pl = AudioPlaylist(name: name)
         store.editShow { $0.audioPlaylists.append(pl) }
         select(.playlist(pl.id))
@@ -368,8 +368,8 @@ struct AudioBin: View {
     private func linkFolder() {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true; panel.canChooseFiles = false; panel.allowsMultipleSelection = true
-        panel.prompt = "Show in Churchfront Screens"
-        panel.message = "Its music and sounds show in the browser where they are. Nothing is copied."
+        panel.prompt = L10n.t("Show in \(AppIdentity.name)")
+        panel.message = L10n.t("Its music and sounds show in the browser where they are. Nothing is copied.")
         guard panel.runModal() == .OK else { return }
         for u in panel.urls where !store.show.mediaFolders.contains(where: { $0.path == u.path }) {
             store.editShow { $0.mediaFolders.append(MediaFolder(path: u.path)) }
@@ -398,7 +398,7 @@ struct LevelMeter: View {
             row(levels.0)
             row(levels.1)
         }
-        .accessibilityLabel("Audio level \(Int(max(levels.0, levels.1))) dB")
+        .accessibilityLabel(L10n.t("Audio level \(Int(max(levels.0, levels.1))) dB"))
     }
 
     private func row(_ db: Float) -> some View {

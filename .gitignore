@@ -4,6 +4,4 @@ Release/
 *.mcpb
 .swiftpm/
 
-# Blackmagic Desktop Video SDK headers each developer downloads (Vendor/DeckLinkSDK/README.md); never committed.
-Vendor/DeckLinkSDK/include/*
-!Vendor/DeckLinkSDK/include/.gitkeep
+# Ours: the DeckLink API headers are included (see NOTICE); their licence, at the top of each file, permits it.

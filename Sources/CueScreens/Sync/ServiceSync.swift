@@ -35,6 +35,7 @@ enum ServiceSync {
         // A service named "Template" is the base when there is one (A6: the latest before can be unrelated).
         if let t = Store.shared.show.playlists.first(where: { $0.name.caseInsensitiveCompare("Template") == .orderedSame }) {
             let block = Set(worshipBlock(t).map(\.id))
+            pl.background = t.background
             pl.items = t.items.filter { !block.contains($0.id) }.map { var it = $0; it.id = UUID(); return it }
             if !hasWorship(t) { pl.items.append(PlaylistItem(kind: .header(header), color: RGBA(hex: "#2F5D9C"))) }
             return pl
@@ -43,6 +44,7 @@ enum ServiceSync {
         let before = services.filter { $0.date! < (date ?? Date()) }
         guard let base = (before.isEmpty ? services : before).max(by: { $0.date! < $1.date! }) else { return pl }
         let block = Set(worshipBlock(base).map(\.id))
+        pl.background = base.background
         pl.items = base.items.filter { !block.contains($0.id) }.map { var it = $0; it.id = UUID(); return it }
         return pl
     }
@@ -81,7 +83,7 @@ enum ServiceSync {
         func kinds() -> [PlaylistItemKind] {
             songs.map { s in
                 if let p = presentation(for: s) { return .presentation(p) }
-                return .placeholder("\(s["title"] as? String ?? "Song") (no slides yet)")
+                return .placeholder(L10n.t("\(s["title"] as? String ?? "Song") (no slides yet)"))
             }
         }
         var wanted = kinds()
@@ -117,7 +119,7 @@ enum ServiceSync {
                       !last.contains(.presentation(pid)), let sid = songs[i]["id"] as? String else { continue }
                 store.editShow { $0.directorLinks[sid] = pid }
                 learned = true
-                Live.shared.log("Churchfront Tracks: \(songs[i]["title"] as? String ?? "song") uses \(store.presentation(pid)?.name ?? "these slides") from now on")
+                Live.shared.log(L10n.t("Churchfront Tracks: \(songs[i]["title"] as? String ?? "song") uses \(store.presentation(pid)?.name ?? "these slides") from now on"))
             }
             // Once, then on with the songs as they are now (A6: calling sync again saw the same block and
             // learned again forever, a stack overflow on every drop).
@@ -127,7 +129,7 @@ enum ServiceSync {
                       store.show.directorLinks[sid] != nil else { continue }
                 store.editShow { $0.directorLinks[sid] = nil }
                 learned = true
-                Live.shared.log("Churchfront Tracks: \(songs[i]["title"] as? String ?? "song") no longer uses those slides")
+                Live.shared.log(L10n.t("Churchfront Tracks: \(songs[i]["title"] as? String ?? "song") no longer uses those slides"))
             }
             if learned { wanted = kinds() }
         }
@@ -151,7 +153,7 @@ enum ServiceSync {
         store.editShow { sh in
             if let i = sh.playlists.firstIndex(where: { $0.id == saved.id }) { sh.playlists[i] = saved } else { sh.playlists.append(saved) }
         }
-        Live.shared.log("Churchfront Tracks: \(saved.name) has \(block.count) songs" + (wanted.contains { if case .placeholder = $0 { return true }; return false } ? ", some without slides" : ""))
+        Live.shared.log(L10n.t("Churchfront Tracks: \(saved.name) has \(block.count) songs") + (wanted.contains { if case .placeholder = $0 { return true }; return false } ? L10n.t(", some without slides") : ""))
     }
 
     /// The setlist chosen in Director is the service here (nothing to pick in CueScreens), and its songs'
@@ -165,7 +167,7 @@ enum ServiceSync {
         if lastSelected != sel {
             lastSelected = sel
             UIState.shared.playlistID = pl.id
-            Live.shared.log("Churchfront Tracks: \(pl.name) is the service")
+            Live.shared.log(L10n.t("Churchfront Tracks: \(pl.name) is the service"))
         }
         // One key per presentation: the next time it comes up after the loaded item (else its first time in the set),
         // written only when it changes (A1: a song in the set twice in two keys flipped and saved every 2 s).

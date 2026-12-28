@@ -1,3 +1,15 @@
+Светлина - Екрани
+A changed version of Churchfront Screens, made in 2026 for a church in Bulgaria.
+The files that were changed or added are listed in CHANGES-EKRANI.md. The name,
+the mark and the app icon are its own. It is not made, endorsed or supported by
+Churchfront LLC. The original notice follows and stays in force.
+
+Added in this version: parts of the Syphon framework (Sources/SyphonBridge/Syphon),
+Copyright 2010 bangnoise (Tom Butterworth) & vade (Anton Marini), all rights
+reserved, under the BSD license in Sources/SyphonBridge/Syphon/License.txt.
+
+----------------------------------------------------------------------------
+
 Churchfront Screens
 Copyright 2026 Churchfront LLC
 
@@ -7,12 +19,20 @@ The text is in the public domain in most countries. In the United Kingdom,
 rights in the King James Version are vested in the Crown and administered by
 Cambridge University Press; check those terms before distributing it there.
 
+This product includes the Figtree typeface (Resources/Fonts), Copyright 2022
+The Figtree Project Authors (github.com/erikdkennedy/figtree), licensed under
+the SIL Open Font License, Version 1.1 (Resources/Fonts/OFL.txt).
+
 NDI is a registered trademark of Vizrt NDI AB (https://ndi.video). The NDI
 runtime is not included; Churchfront Screens loads the shared NDI runtime at
 run time when it is installed.
 
 Blackmagic, DeckLink and Desktop Video are trademarks of Blackmagic Design. The
 Desktop Video SDK is not included; see Vendor/DeckLinkSDK/README.md.
+In this modified version (Светлина - Екрани), DeckLink output is built with the DeckLink API
+headers, Copyright (c) Blackmagic Design, taken unchanged from the OBS Studio project
+(github.com/obsproject/obs-studio, plugins/decklink/mac/decklink-sdk). Their own
+license, at the top of each file, permits use and distribution.
 
 ProPresenter is a registered trademark of Renewed Vision, LLC. Churchfront
 Screens is not affiliated with, endorsed by or sponsored by Renewed Vision. It
