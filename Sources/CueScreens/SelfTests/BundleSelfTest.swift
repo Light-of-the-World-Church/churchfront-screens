@@ -233,8 +233,9 @@ enum BundleSelfTest {
         store.setTypeTheme(.song, destTheme.id)
         let hymn = Presentation(name: "test hymn", kind: .song, groups: [group("Chorus", ["c"]), group("Verse", ["v"]), group("Bridge", ["b"])])
         store.update(hymn)
-        let partial = Presentation(name: "Partial Song", kind: .song, groups: [group("Verse", ["p"])])
-        store.update(partial)
+        let made = Presentation(name: "Partial Song", kind: .song, groups: [group("Verse", ["p"])])
+        store.update(made)
+        let partial = store.presentation(made.id) ?? made      // as the library keeps it: saving gives it a new time
         let other = Presentation(name: "Other Song", kind: .song, groups: [group("Verse", ["o"])])
         store.update(other)
         let ownTimer = TimerDef(id: timerID, name: "Walk In Countdown", duration: 60)
