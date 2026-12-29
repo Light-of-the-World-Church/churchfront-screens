@@ -107,6 +107,13 @@ enum TakenSelfTest {
         var failed = false
         do { try Backups.shared.restore(e(1, "gone")) } catch { failed = true }
         check("backups.goneIsAnError", failed && Store.shared.presentations.count == before)
+        // The same when only its presentations have gone.
+        let half = temp("half a backup"); defer { try? FileManager.default.removeItem(at: half) }
+        let enc = JSONEncoder(); enc.dateEncodingStrategy = .iso8601
+        try? enc.encode(Store.shared.show).write(to: half.appendingPathComponent("show.json"))
+        var said = "nothing"
+        do { try Backups.shared.restore(.init(folder: half, date: Date(), presentations: 5, note: "half")) } catch { said = "\((error as NSError).code)" }
+        check("backups.halfIsAnError", said == "\(CocoaError.fileReadNoSuchFile.rawValue)" && Store.shared.presentations.count == before, said)
     }
 
     /// A damaged file is reported and left as it is; the rest loads.
@@ -147,6 +154,7 @@ enum TakenSelfTest {
         check("keys.otherSlideGoes", KeyControl.shared.slideCommand("delete", in: window) && count() == 2, count())
         Live.shared.perform(.clearAll)
 
+        for _ in 0..<20 where OperatorPanel.showing { await wait(0.1) }
         let before = OperatorPanel.showing
         let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 420, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
         w.isReleasedWhenClosed = false; w.alphaValue = 0
@@ -154,7 +162,7 @@ enum TakenSelfTest {
         w.orderBack(nil); await wait(0.6)
         let during = OperatorPanel.showing
         w.contentView = nil; w.close(); await wait(0.6)
-        check("keys.macrosOnlyWhileSeen", during && OperatorPanel.showing == before, "\(before) \(during) \(OperatorPanel.showing)")
+        check("keys.macrosOnlyWhileSeen", !before && during && !OperatorPanel.showing, "\(before) \(during) \(OperatorPanel.showing)")
         ui.showMode = wasShow
     }
 
