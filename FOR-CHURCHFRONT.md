@@ -15,7 +15,7 @@ needs anything else from this repository, and none has our name or colours in it
 |---|---|---|
 | `fix/stream-program-quits` | **Go Live could close the whole app.** When ffmpeg quits at once (a wrong key, no network) the app was still writing to it, and macOS ends a program that does that. Now the stream stops and says why. | probably 40; its report has no crash log, so we can't be sure |
 | `fix/far-jump-freeze` | **The app stopped answering after a far jump** in a long playlist. A lazy grid inside a lazy stack kept changing its guesses of the heights. Now every place is worked out before anything is drawn. | 39 |
-| `fix/picture-memory` | **Memory grew all through a service.** Every picture shown stayed in memory, at full size, until the app quit. Now the ones asked for lately stay, up to a set size. | – |
+| `fix/picture-memory` | **Memory grew all through a service.** Every picture shown stayed in memory, at full size, until the app quit. Now the ones asked for lately stay, up to a set size. | pull request [42](https://github.com/Churchfront/churchfront-screens/pull/42) |
 | `build/older-tools` | **It builds with Xcode 16 too** (Swift 6.0, macOS 15 SDK). The two features that need the macOS 26 SDK are left out of such a build. Nothing changes with Xcode 26. | – |
 
 To look at one, or to take it:
@@ -27,12 +27,13 @@ git diff cd7c99b screens-bg/fix/far-jump-freeze      # what it changes
 git merge screens-bg/fix/far-jump-freeze             # or cherry-pick its single commit
 ```
 
-We can also open a pull request for any of them, if you prefer that.
+The memory repair is open as your pull request 42; the other two follow as soon as each has been built alone with Xcode 26.
 
 ## On `screens`: larger things, by part
 
 On `screens` these live side by side, and nearly every text goes through `L10n.t(...)`, so a plain diff of it is long. The new files
-are easy to read on their own. **If you want one of these, tell us which, and we can separate it onto your code** as above.
+are easy to read on their own. **If you want one of these, tell us which in your
+[issue 43](https://github.com/Churchfront/churchfront-screens/issues/43), and we will separate it onto your code** as above.
 
 | What | Where to look | Notes |
 |---|---|---|
@@ -74,9 +75,14 @@ silent and out of sight):
 They merge with each other cleanly, except for the lines in `CHANGELOG.md`: keep both.
 
 The four together were also built on GitHub with **Xcode 26.6** by your own `build.yml`: debug and release builds, the app bundle, the
-connector check, and the self-tests, 226 of 226.
+connector check, and the self-tests, 226 of 226. `fix/picture-memory` has passed
+[the same alone](https://github.com/Light-of-the-World-Church/churchfront-screens/actions/runs/52496676451).
 
-**The whole of `screens`**, before pull request 34 was added:
+**The whole of `screens`**, as it is now, on our Mac (a debug build, Swift 6.0): your suite with our additions 369 of 369, ours 227 of 227,
+the repairs from other churches' copies 42 of 42, the play console 22 of 22, and the 90 far jumps with no freeze. Fourteen things broken
+on purpose were all caught.
+
+Before pull request 34 and those repairs were added:
 
 - Built on GitHub with Xcode 26.6 in the same way: self-tests 286 of 286.
 - On our Mac, built with optimization: your suite with our additions 285 of 285, ours 227 of 227.
