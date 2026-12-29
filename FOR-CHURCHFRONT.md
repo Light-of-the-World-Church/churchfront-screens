@@ -69,16 +69,20 @@ silent and out of sight):
 
 They merge with each other cleanly, except for the lines in `CHANGELOG.md`: keep both.
 
+The four together were also built on GitHub with **Xcode 26.6** by your own `build.yml`: debug and release builds, the app bundle, the
+connector check, and the self-tests, 226 of 226.
+
 **The whole of `main`:**
 
-- The app's self-tests, built with optimization: your suite with our additions 285 of 285, ours 227 of 227.
+- Built on GitHub with Xcode 26.6 in the same way: self-tests 286 of 286.
+- On our Mac, built with optimization: your suite with our additions 285 of 285, ours 227 of 227.
 - 90 far jumps in a long playlist, with no freeze.
 - 120 different pictures and videos one after another: 1.1 GB of memory with the ceiling, 3.9 GB without it.
 - 20 minutes of a pretend service with the church's whole library (272 presentations, four screens through Syphon): no errors, and
   memory did not grow.
 
-**Not tested yet:** real displays, DeckLink, NDI and sound in the hall, and a volunteer running a real service. All of this was built
-with Swift 6.0 and the macOS 15.2 SDK, because this Mac has no Xcode 26. Please build it with yours before you rely on it.
+**Not tested yet:** real displays, DeckLink, NDI and sound in the hall, and a volunteer running a real service. The
+copy we use here is built with Swift 6.0 and the macOS 15.2 SDK, because this Mac has no Xcode 26.
 
 ## Before you take it
 

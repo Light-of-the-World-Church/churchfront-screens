@@ -31,7 +31,7 @@ let package = Package(
         .target(
             name: "SyphonBridge", path: "Sources/SyphonBridge",
             exclude: ["Syphon/License.txt", "Syphon/README.md"],
-            cSettings: [.headerSearchPath("."), .unsafeFlags(["-include", "Cocoa/Cocoa.h", "-DSYPHONLOG(...)="])],
+            cSettings: [.headerSearchPath("."), .unsafeFlags(["-include", "Syphon/Syphon_Prefix.pch"])],     // its own prefix: Cocoa for the Objective-C files only
             linkerSettings: [.linkedFramework("Cocoa"), .linkedFramework("IOSurface")]
         ),
         .executableTarget(
