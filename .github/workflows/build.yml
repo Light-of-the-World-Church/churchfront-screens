@@ -2,7 +2,7 @@ name: Build
 
 on:
   push:
-    branches: [main]
+    branches: [try/stream-program-quits]
   pull_request:
 
 jobs:
