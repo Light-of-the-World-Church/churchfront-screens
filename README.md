@@ -4,7 +4,7 @@ A presentation app for churches: songs, sermons, scripture, announcements and st
 (an LED wall of any size, the stream, the stage, a foyer TV). In Bulgarian its name is **Светлина - Екрани**; in English it is
 **Screens**. The app opens in English; Bulgarian and German are in Settings → General → Language.
 
-It is a changed version of [Churchfront Screens](https://github.com/Churchfront/churchfront-screens) 0.2.0 (Apache 2.0), who
+It is a fork, a changed version of [Churchfront Screens](https://github.com/Churchfront/churchfront-screens) 0.2.0 (Apache 2.0), who
 generously share their work. It is not made, endorsed or supported by Churchfront LLC, and "Churchfront" is their trademark.
 
 | To see | Read |
@@ -15,15 +15,17 @@ generously share their work. It is not made, endorsed or supported by Churchfron
 
 | Branch | What is in it |
 |---|---|
-| `main` | our version |
-| `churchfront` | the original, exactly as Churchfront published it. Their news comes here first and is then merged into `main` |
+| `screens` | our version (the branch you see first) |
+| `main` | the original, exactly as Churchfront publishes it. Their news comes here first and is then merged into `screens` |
 | `fix/…`, `build/…` | one repair each, on Churchfront's own code, ready for them to merge |
 
 - **Our name, mark and colours are a layer on top** (Settings → Branding, and `Sources/ScreensIdentity`). The names inside the code stay
   Churchfront's, so that their updates still fit and so that credit stays where it is due.
-- **Stage plays** are run by our *Stage Play Console*, a program of its own with its own repository. The Plays mode here shows the
+- **Stage plays** are run by our [Stage Play Console](https://github.com/Light-of-the-World-Church/stage-play-console), a program of its own with its own repository. The Plays mode here shows the
   console that is running on the same Mac, so there is no second copy of it to keep up to date.
 - **Never in this repository:** a church's library (songs, pictures, phone numbers), Bibles with rights, keys, or the built app.
+
+Made by **Light of the World Church, Plovdiv, Bulgaria**, for its own hall, and free for everybody under the same licence.
 
 *(Български: програма за презентации в църквата, направена на основата на Churchfront Screens. Наръчникът е в
 [Screens/Наръчник.md](Screens/Наръчник.md).)*

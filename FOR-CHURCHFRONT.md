@@ -4,7 +4,7 @@ Thank you for sharing Churchfront Screens. This repository is the version one ch
 (an LED wall of 5120 x 1536, a stage TV, a foyer TV and a stream). **Take anything that is useful to you.** It is under the same
 Apache License 2.0 as yours, there is no need to ask, and nothing here has to be taken whole.
 
-It starts from your 0.2.0, commit `cd7c99b`. The branch `churchfront` is that commit, untouched.
+It starts from your 0.2.0, commit `cd7c99b`. The branch `main` here follows yours, untouched; our version is the branch `screens`.
 
 ## Ready to merge: one repair per branch
 
@@ -21,7 +21,7 @@ needs anything else from this repository, and none has our name or colours in it
 To look at one, or to take it:
 
 ```sh
-git remote add screens-bg https://github.com/Light-of-the-World-Church/screens.git
+git remote add screens-bg https://github.com/Light-of-the-World-Church/churchfront-screens.git
 git fetch screens-bg
 git diff cd7c99b screens-bg/fix/far-jump-freeze      # what it changes
 git merge screens-bg/fix/far-jump-freeze             # or cherry-pick its single commit
@@ -29,9 +29,9 @@ git merge screens-bg/fix/far-jump-freeze             # or cherry-pick its single
 
 We can also open a pull request for any of them, if you prefer that.
 
-## On `main`: larger things, by part
+## On `screens`: larger things, by part
 
-On `main` these live side by side, and nearly every text goes through `L10n.t(...)`, so a plain diff of `main` is long. The new files
+On `screens` these live side by side, and nearly every text goes through `L10n.t(...)`, so a plain diff of it is long. The new files
 are easy to read on their own. **If you want one of these, tell us which, and we can separate it onto your code** as above.
 
 | What | Where to look | Notes |
@@ -52,8 +52,8 @@ are easy to read on their own. **If you want one of these, tell us which, and we
 Paths are under `Sources/CueScreens`. Every file we changed or added is listed in [CHANGES-SCREENS.md](CHANGES-SCREENS.md), and in the
 code our changes are marked "Ours".
 
-`main` also has seven pull requests that were open on your repository (22, 25, 27, 33, 35, 37 and 38), with their authors kept in
-the history. They are their work, not ours.
+`screens` also has the pull requests that were open on your repository (5, 7 to 22, 25, 27, 33, 34, 35, 37 and 38), with their authors
+kept in the history. They are their work, not ours.
 
 ## How it was tested
 
@@ -72,7 +72,7 @@ They merge with each other cleanly, except for the lines in `CHANGELOG.md`: keep
 The four together were also built on GitHub with **Xcode 26.6** by your own `build.yml`: debug and release builds, the app bundle, the
 connector check, and the self-tests, 226 of 226.
 
-**The whole of `main`:**
+**The whole of `screens`**, before pull request 34 was added:
 
 - Built on GitHub with Xcode 26.6 in the same way: self-tests 286 of 286.
 - On our Mac, built with optimization: your suite with our additions 285 of 285, ours 227 of 227.

@@ -39,6 +39,7 @@ struct PlaylistBin: View {
                     .buttonStyle(.plain).foregroundStyle(Signal.inkMuted).help(L10n.t("New folder"))
                 Menu {
                     Button(L10n.t("New playlist")) { NewItems.playlist() }
+                    NewFromTemplateMenu()
                     Button(L10n.t("New folder")) { newFolder() }
                     Divider()
                     Button(L10n.t("Add header to this playlist"), action: addHeader)
@@ -118,6 +119,7 @@ struct PlaylistBin: View {
             Button(L10n.t("Open")) { pick(pl.id) }
             Button(L10n.t("Rename")) { startRename(pl.id, pl.name) }
             Button(L10n.t("Duplicate")) { LibraryPicks.duplicate([pl]) }
+            TemplateMenuItems(playlist: pl)
             Menu(L10n.t("Move to folder")) {
                 ForEach(folders) { f in
                     Button((f.items.contains(pl.id) ? "✓ " : "") + f.name) { file(pl.id, in: f.id) }

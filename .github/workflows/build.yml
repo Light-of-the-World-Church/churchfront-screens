@@ -1,7 +1,9 @@
 name: Build
 
 on:
-  workflow_dispatch:          # Ours: started by hand (Actions → Build → Run workflow), because Mac time is limited in a private repository
+  push:
+    branches: [screens]       # Ours: our version is on this branch; main is Churchfront's
+  workflow_dispatch:
   pull_request:
 
 jobs:
@@ -9,7 +11,7 @@ jobs:
     # macOS 26: the app uses the macOS 26 SDK (SpeechAnalyzer for the guide track and lyric timing, behind
     # @available checks), so the runner needs Xcode 26. The app still runs on macOS 14 and later.
     runs-on: macos-26
-    timeout-minutes: 45       # Ours: Mac time is limited in a private repository
+    timeout-minutes: 45       # Ours
     steps:
       - uses: actions/checkout@v4
       - name: Swift version

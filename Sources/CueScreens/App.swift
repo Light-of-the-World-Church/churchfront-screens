@@ -348,6 +348,7 @@ struct CueScreensCommands: Commands {
         CommandGroup(replacing: .newItem) {
             Button(L10n.t("New Playlist")) { NewItems.playlist() }
                 .keyboardShortcut("n", modifiers: [.command, .option])
+            NewFromTemplateMenu()
             Button(L10n.t("New Message")) { NewItems.presentation(.message) }
             Button(L10n.t("New Announcement")) { NewItems.presentation(.announcement) }
             Button(L10n.t("New Presentation")) { NewItems.presentation(.other) }

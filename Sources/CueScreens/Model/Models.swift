@@ -681,6 +681,11 @@ struct Playlist: Codable, Hashable, Identifiable {
     var items: [PlaylistItem] = []
     var directorSetlistID: UUID? = nil   // kept in step with this Churchfront Director setlist (ServiceSync)
     var background: MediaRef? = nil      // behind every slide that has none of its own (PlaylistBackground)
+    var isTemplate: Bool? = nil          // a service a new one starts from (PlaylistTemplates)
+    var songsSection: String? = nil      // the header its songs go under, when it isn't "Worship" (PlaylistTemplates)
+    var planningCenterPlanID: String? = nil  // the Planning Center plan it was imported from, (PlanningCenter.importPlan)
+    var planningCenterItems: [UUID]? = nil   // what that import placed, so the next one moves it instead of adding it again
+    var planningCenterState: String? = nil   // the playlist as that import left it (PlaylistTemplates.state): when it differs, it was edited
 }
 
 // MARK: - Layers, screens and looks
@@ -1305,6 +1310,8 @@ struct ShowConfig: Codable {
     var playlistFolders: [ItemCollection] = []    // folders of playlists (items are playlist ids, in order)
     var softLoops: [String] = []                  // video files that loop with a 2 s soft crossfade (`SoftLoop`)
     var slideTemplates: [SlideTemplate] = []      // ours: whole-slide looks, as ProPresenter's themes
+    var defaultPlaylistTemplateID: UUID? = nil    // the template a new playlist starts from; nil starts empty (PlaylistTemplates)
+    var planningCenterSongsOnly = true            // a Planning Center import brings only the plan's songs (PlanningCenter)
 
     init() {}
     init(from decoder: Decoder) throws {
@@ -1341,6 +1348,8 @@ struct ShowConfig: Codable {
         directorLinks = (try? c.decode([String: UUID].self, forKey: .directorLinks)) ?? [:]
         typeThemes = try? c.decode([String: UUID].self, forKey: .typeThemes)
         showProfile = (try? c.decode(ShowProfile.self, forKey: .showProfile)) ?? ShowProfile()
+        defaultPlaylistTemplateID = try? c.decode(UUID.self, forKey: .defaultPlaylistTemplateID)
+        planningCenterSongsOnly = (try? c.decode(Bool.self, forKey: .planningCenterSongsOnly)) ?? true
     }
 }
 

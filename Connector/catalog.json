@@ -275,7 +275,7 @@
       "name" : "delete_presentation"
     },
     {
-      "description" : "Make a service order (playlist) from headers (with an optional color), placeholders, presentations and media.",
+      "description" : "Make a service order (playlist) from headers (with an optional color), placeholders, presentations and media. It starts from the default template (get_show lists templates) unless template says otherwise: the template's items come first, and items go under the header its songs go under (or at the end, under a Worship header, when it has none). With no template, items are the whole playlist.",
       "inputSchema" : {
         "properties" : {
           "background" : {
@@ -283,7 +283,7 @@
             "type" : "string"
           },
           "date" : {
-            "description" : "YYYY-MM-DD",
+            "description" : "YYYY-MM-DD; with a template and no date, the next service time",
             "type" : "string"
           },
           "items" : {
@@ -316,11 +316,14 @@
           },
           "name" : {
             "type" : "string"
+          },
+          "template" : {
+            "description" : "A template playlist's id or name; omit for the default template, \"none\" for an empty start",
+            "type" : "string"
           }
         },
         "required" : [
-          "name",
-          "items"
+          "name"
         ],
         "type" : "object"
       },
@@ -395,6 +398,10 @@
             "description" : "A media bin name or path that plays behind every slide with no background of its own; empty removes it",
             "type" : "string"
           },
+          "default_template" : {
+            "description" : "Make it the default template (true), or stop it being the default (false). Only when the operator asks",
+            "type" : "boolean"
+          },
           "items" : {
             "items" : {
               "properties" : {
@@ -429,6 +436,14 @@
           "playlist" : {
             "description" : "Id or name",
             "type" : "string"
+          },
+          "songs_under" : {
+            "description" : "For a template: the title of its header that imported songs go under",
+            "type" : "string"
+          },
+          "template" : {
+            "description" : "Keep it as a template a new service starts from (true), or not (false). Only when the operator asks",
+            "type" : "boolean"
           }
         },
         "required" : [
@@ -1257,7 +1272,7 @@
       "name" : "bible"
     },
     {
-      "description" : "Planning Center Services. status says whether it's connected; service_types lists them; plans lists a service type's upcoming plans; import makes the plan (the next one unless plan is given) into a playlist: headers, songs matched to the library or built from Planning Center's lyrics and chord charts, each song's key and arrangement. Importing the same plan again replaces its playlist.",
+      "description" : "Planning Center Services. find_template reads the church's recent and coming plans and returns the usual service it finds in them, with what the next plan holds; show it to the operator and ask what to import and whether to keep it as a template. save_template keeps it as a template playlist, once they say yes. Until there is a default template, import without songs_only, items or template imports nothing and returns the same findings to ask about first. status says whether it's connected; service_types lists them; plans lists a service type's coming plans and the last ones held; import makes the plan (the next one unless plan is given) into a playlist, songs matched to the library or built from Planning Center's lyrics and chord charts, each with its key and arrangement. By default (the operator's setting) only the songs come over, under the header the default template keeps for them, and the rest of the service comes from the template. A song the plan has later, after the message say, goes under that line when the template has it, and a line between two songs comes with them; songs_only false brings the whole plan (headers and other items) instead, without a template. Importing the same plan again updates its playlist while nobody has changed it; once someone has, it stays as it is and the import makes a new playlist beside it. update true puts the plan's songs in the changed one instead; use it only when the operator asks for that.",
       "inputSchema" : {
         "properties" : {
           "action" : {
@@ -1265,8 +1280,25 @@
               "status",
               "service_types",
               "plans",
+              "find_template",
+              "save_template",
               "import"
             ],
+            "type" : "string"
+          },
+          "default" : {
+            "description" : "For save_template: new services start from it. Omit to make it the default only when there is none",
+            "type" : "boolean"
+          },
+          "items" : {
+            "description" : "Titles the operator picked. For import: bring the songs and only these other items of the plan, in the plan's order, without a template. For save_template: only these lines of the usual service (those of some weeks can be named too); omit for every usual line",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "name" : {
+            "description" : "For save_template: the template's name",
             "type" : "string"
           },
           "plan" : {
@@ -1276,6 +1308,22 @@
           "service_type" : {
             "description" : "Name or id; the first one if omitted",
             "type" : "string"
+          },
+          "songs_only" : {
+            "description" : "For import: only the songs (true) or the whole plan (false). Omit to follow the operator's setting",
+            "type" : "boolean"
+          },
+          "songs_under" : {
+            "description" : "For save_template: the header or line of the usual service the songs go under, when the operator picked another than the one found",
+            "type" : "string"
+          },
+          "template" : {
+            "description" : "For import with songs only: the template playlist (id or name) the service starts from; omit for the default template, \"none\" for none",
+            "type" : "string"
+          },
+          "update" : {
+            "description" : "For import: update the plan's playlist even though it was changed here. With songs only, what was added around the songs stays; the whole plan replaces everything in it. Omit to keep it and make a new one",
+            "type" : "boolean"
           }
         },
         "required" : [
