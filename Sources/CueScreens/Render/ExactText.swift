@@ -248,7 +248,7 @@ final class ExactLayout {
     }
 }
 
-extension NSAttributedString.Key { static let exactRun = NSAttributedString.Key("local.ekrani.run") }
+extension NSAttributedString.Key { static let exactRun = NSAttributedString.Key("local.screens.run") }
 
 extension RGBA { var nsColor: NSColor { NSColor(srgbRed: r, green: g, blue: b, alpha: a) } }
 

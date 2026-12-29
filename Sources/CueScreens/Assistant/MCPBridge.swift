@@ -4,7 +4,7 @@ import Network
 /// The private line between the Claude connector (the `cuescreens-mcp` helper,
 /// started by the Claude app) and this app. It listens on 127.0.0.1 only, on
 /// a port the system picks, and answers only callers holding the token in
-/// ~/Library/Application Support/Ekrani/bridge.json (owner only).
+/// ~/Library/Application Support/Screens/bridge.json (owner only).
 ///
 /// One JSON object per line each way:
 ///   {"token": "...", "op": "list"}                         -> {"tools": [...], "instructions": "..."}

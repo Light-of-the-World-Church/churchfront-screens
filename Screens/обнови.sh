@@ -13,7 +13,7 @@ case "$1" in
   done < "$OLD/версии.txt";;
 слей)
   NEW="$(cd "$2" && pwd)"; [ -f "$NEW/Package.swift" ] || { echo "в тази папка няма Churchfront Screens"; exit 2; }
-  T="$(mktemp -d)"; g() { git -C "$T" -c user.name=ekrani -c user.email=ekrani@localhost -c core.quotepath=false -c commit.gpgsign=false "$@"; }
+  T="$(mktemp -d)"; g() { git -C "$T" -c user.name=screens -c user.email=screens@localhost -c core.quotepath=false -c commit.gpgsign=false "$@"; }
   put() { rsync -a --delete --exclude .git --exclude .build --exclude .DS_Store "$1/" "$T/"; g add -A -f; g commit -qm "$2" --allow-empty; }
   g init -q; put "$OLD/churchfront-screens" "старият оригинал"; g branch base
   put "$OURS" "нашите промени"; g branch ours

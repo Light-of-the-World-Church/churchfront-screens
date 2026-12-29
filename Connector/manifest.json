@@ -1,8 +1,8 @@
 {
   "manifest_version": "0.3",
-  "name": "ekrani",
+  "name": "screens",
   "display_name": "Светлина - Екрани",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Build Sunday and run the screens in Светлина - Екрани by talking to Claude: songs, sermon slides, the service order, looks and live control.",
   "long_description": "Светлина - Екрани must be installed on this Mac. Claude reaches it through a private connection on this computer only; the connector itself sends nothing to other computers. Deleting, starting a stream, and anything that would make a macro or slide send to another device or web address ask for confirmation in Светлина - Екрани first. Светлина - Екрани is based on Churchfront Screens (Apache 2.0), and is not affiliated with or endorsed by Churchfront LLC or Renewed Vision; ProPresenter is a trademark of Renewed Vision, LLC.",
   "author": {

@@ -9,7 +9,7 @@
 	<key>CFBundleIconFile</key>
 	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
-	<string>bg.ekrani.app</string>
+	<string>bg.svetlina.screens</string>
 	<key>CFBundleName</key>
 	<string>Светлина - Екрани</string>
 	<key>CFBundlePackageType</key>

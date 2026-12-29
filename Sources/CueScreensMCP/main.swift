@@ -2,7 +2,7 @@
 //
 // The Claude app starts this over stdio (MCP, newline-delimited JSON-RPC 2.0).
 // It forwards every tool call to the running CueScreens through the
-// local bridge described in ~/Library/Application Support/Ekrani/bridge.json,
+// local bridge described in ~/Library/Application Support/Screens/bridge.json,
 // starting the app first if it is not open.
 //
 // Claude starts this server for every new chat and asks for its tools right

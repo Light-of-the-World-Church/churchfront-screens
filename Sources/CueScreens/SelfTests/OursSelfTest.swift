@@ -340,11 +340,24 @@ enum OursSelfTest {
         let bin = [MediaRef(path: "/a/Звезда син фон.mp4", kind: .video), MediaRef(path: "/a/Поклон.jpg", kind: .image), MediaRef(path: "/a/Звезда.mp3", kind: .audio)]
         check("chooser.kinds", MediaChooser.list(bin, MediaChooser.seen, "").map(\.name) == [bin[0].name, bin[1].name] && MediaChooser.list(bin, [.audio], "") == [bin[2]])
         check("chooser.search", MediaChooser.list(bin, MediaChooser.any, "фон ЗВЕЗДА") == [bin[0]] && MediaChooser.list(bin, MediaChooser.seen, "няма").isEmpty)
-        // The name on screen may be in any script; the network name stays in plain letters and the bundle id never changes, so settings and permissions carry over.
+        // The name on screen may be in any script; the network name stays in plain letters. A new bundle id takes the settings of the one before it.
         check("name.shown", AppIdentity.name == "Светлина - Екрани" && LibraryLocation.folderName == AppIdentity.name, AppIdentity.name)
-        check("name.plain", AppIdentity.latin.allSatisfy { $0.isASCII && $0.isLetter } && AppIdentity.bundleID == "bg.ekrani.app", AppIdentity.latin)
+        check("name.plain", AppIdentity.latin.allSatisfy { $0.isASCII && $0.isLetter } && AppIdentity.latin == "Screens" && AppIdentity.bundleID == "bg.svetlina.screens", AppIdentity.latin)
+        takesSettingsOver()
         check("name.remote", RemotePage.html.contains("<title>\(ChurchBrand.shown.htmlName) Remote</title>"))
         check("bar.unmeasured", F.step([0: 100], steps: 5, width: 1500) == 4 && F.step(needs, steps: 5, width: 0) == 4)
+    }
+
+    /// The settings of the earlier bundle id come over once, never over what is set here, and without the bookkeeping.
+    static func takesSettingsOver() {
+        let suite = "screens-test-\(UUID().uuidString)"
+        guard let d = UserDefaults(suiteName: suite) else { return check("name.settings", false) }
+        defer { d.removePersistentDomain(forName: suite) }
+        d.set("mine", forKey: "uiMode")
+        Migration.takeOver(["uiMode": "old", "thumbSize": 210, "keychainMigrated.x": true, "migratedToCueScreens": true], into: d)
+        let first = d.string(forKey: "uiMode") == "mine" && d.integer(forKey: "thumbSize") == 210 && d.object(forKey: "keychainMigrated.x") == nil && d.object(forKey: "migratedToCueScreens") == nil
+        Migration.takeOver(["later": 1], into: d)
+        check("name.settings", first && d.object(forKey: "later") == nil && Migration.oldBundleIDs.first == AppIdentity.earlierBundleID)
     }
 
     /// A test copy can't be seen and never stands in for the app the operator has open.
@@ -359,16 +372,16 @@ enum OursSelfTest {
         func put(_ path: String, _ text: String) { let u = c.appendingPathComponent(path); try? fm.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true); try? Data(text.utf8).write(to: u) }
         var seen = [Connector.standing(in: c)]
         put("Claude Extensions/local.mcpb.a.churchfront-screens/manifest.json", #"{"name":"churchfront-screens"}"#); seen.append(Connector.standing(in: c))
-        let mine = "Claude Extensions/local.mcpb.b.ekrani/manifest.json", now = #"{"name":"ekrani","version":"\#(AppIdentity.connectorVersion)"}"#
+        let mine = "Claude Extensions/local.mcpb.b.screens/manifest.json", now = #"{"name":"screens","version":"\#(AppIdentity.connectorVersion)"}"#
         put(mine, now); seen.append(Connector.standing(in: c))
-        put("Claude Extensions Settings/local.mcpb.b.ekrani.json", #"{"isEnabled":false}"#); seen.append(Connector.standing(in: c))
-        put("Claude Extensions Settings/local.mcpb.b.ekrani.json", #"{"isEnabled":true}"#); seen.append(Connector.standing(in: c))
-        put(mine, #"{"name":"ekrani","version":"0.2.2"}"#); seen.append(Connector.standing(in: c))
+        put("Claude Extensions Settings/local.mcpb.b.screens.json", #"{"isEnabled":false}"#); seen.append(Connector.standing(in: c))
+        put("Claude Extensions Settings/local.mcpb.b.screens.json", #"{"isEnabled":true}"#); seen.append(Connector.standing(in: c))
+        put(mine, #"{"name":"screens","version":"0.2.2"}"#); seen.append(Connector.standing(in: c))
         check("connector.standing", seen == [.missing, .missing, .added, .off, .added, .old], seen)
         let made = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Connector/manifest.json")
         let m = (try? Data(contentsOf: made)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
         check("connector.name", m?["name"] as? String == AppIdentity.connector && m?["version"] as? String == AppIdentity.connectorVersion, "\(m?["name"] ?? "nil") \(m?["version"] ?? "nil")")
-        check("bridge.own", MCPBridge.infoFile.path.hasSuffix("/Ekrani/bridge.json") && !EnginePaths.dir.path.contains("CueScreens"), EnginePaths.dir.path)
+        check("bridge.own", MCPBridge.infoFile.path.hasSuffix("/Screens/bridge.json") && !EnginePaths.dir.path.contains("CueScreens"), EnginePaths.dir.path)
         check("bridge.lost", MCPBridge.isLost(nil, alive: open) && MCPBridge.isLost(Data("x".utf8), alive: open) && MCPBridge.isLost(info(8), alive: open) && !MCPBridge.isLost(info(7), alive: open))
     }
 
@@ -475,7 +488,7 @@ enum OursSelfTest {
     static func lights() {
         check("lights.appID", LightsShareOutputs.cueLightsBundleID == "com.churchfront.cuelights")
         check("lights.folder", FrameShareWriter.path(for: "LED Wall").path.hasSuffix("Application Support/Churchfront Frame Share/LED Wall.frame"))
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("ekrani-\(UUID().uuidString).frame")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("screens-\(UUID().uuidString).frame")
         var made: CVPixelBuffer?
         CVPixelBufferCreate(nil, 64, 36, kCVPixelFormatType_32BGRA, nil, &made)
         guard let b = made else { return check("lights.buffer", false) }
@@ -530,7 +543,7 @@ enum OursSelfTest {
             while Date() < end { if let v = f() { return v }; try? await Task.sleep(nanoseconds: 100_000_000) }
             return f()
         }
-        let name = "Ekrani " + UUID().uuidString.prefix(6)
+        let name = "Screens " + UUID().uuidString.prefix(6)
         guard let server = syphon_open(name) else { return check("syphon.open", false) }
         let sink = SyphonSink(server: server)
         var made: CVPixelBuffer?

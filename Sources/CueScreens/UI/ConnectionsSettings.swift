@@ -13,7 +13,7 @@ struct ConnectionsSettings: View {
 
     var body: some View {
         Form {
-            Section { ScenesSettings() } header: { Text(L10n.t("Scenes")) }
+            Section { ScenesSettings() } header: { Text(L10n.t("Plays")) }
             Section {
                 LabeledContent(L10n.t("Connector")) {
                     // Looked at again every few seconds, so it is right a moment after Install is pressed in Claude.

@@ -214,7 +214,7 @@ final class UIState {
     /// live stream. Kept between launches; an older "showMode" setting picks Operator or Programmer.
     enum Mode: String, CaseIterable, Identifiable {
         // Named for what you're doing, in this order: Show, Edit, Stream, Setup.
-        case operate = "Show", program = "Edit", broadcast = "Stream", engineer = "Setup", scenes = "Scenes"      // Scenes: ours
+        case operate = "Show", program = "Edit", broadcast = "Stream", engineer = "Setup", scenes = "Plays"      // Plays: ours
         /// Older mode names, still read from settings and commands.
         static func named(_ s: String) -> Mode? {
             switch s.lowercased() {
@@ -222,7 +222,7 @@ final class UIState {
             case "edit", "programmer", "program": .program
             case "stream", "broadcast": .broadcast
             case "setup", "engineer": .engineer
-            case "scenes", "сценки": .scenes
+            case "plays", "scenes", "пиеси", "сценки": .scenes
             default: nil
             }
         }
@@ -246,7 +246,7 @@ final class UIState {
             case .program: L10n.t("Edit: slides, macros, looks and canvases (Control-Command-2)")
             case .broadcast: L10n.t("Stream: the live stream from this Mac (Control-Command-3)")
             case .engineer: L10n.t("Setup: video, audio, MIDI and network ins and outs (Control-Command-4)")
-            case .scenes: L10n.t("Scenes: the cue desk for plays (Control-Command-5)")
+            case .scenes: L10n.t("Plays: the cue desk for stage plays (Control-Command-5)")
             }
         }
     }

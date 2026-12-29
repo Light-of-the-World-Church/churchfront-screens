@@ -1,4 +1,4 @@
-// Our addition (not in Churchfront Screens): „Сценки“, the cue desk for plays ("Пулт за сценки"), as a mode of this app. The desk itself is
+// Our addition (not in Churchfront Screens): Plays, the cue desk for stage plays (Stage Play Console), as a mode of this app. The desk itself is
 // unchanged: its own page, from its own small server on this Mac. Only what it would send to ProPresenter is answered here instead,
 // inside the app, so its pictures, videos and words go to these screens.
 import AppKit
@@ -28,7 +28,7 @@ final class ScenesDesk: NSObject {
     }
     /// The mode shows where the desk has been used, or once it is turned on in Settings.
     var enabled: Bool = env != nil || (!testing && (UserDefaults.standard.object(forKey: "scenesMode") as? Bool
-        ?? FileManager.default.fileExists(atPath: NSHomeDirectory() + "/Documents/Пулт за сценки/Проекти"))) {
+        ?? ["Stage Play Console", "Пулт за сценки"].contains { FileManager.default.fileExists(atPath: NSHomeDirectory() + "/Documents/\($0)/Проекти") })) {   // its projects: the folder's name now, and before
         didSet {
             UserDefaults.standard.set(enabled, forKey: "scenesMode")
             if !enabled, UIState.shared.mode == .scenes { UIState.shared.mode = .program }
@@ -96,8 +96,7 @@ final class ScenesDesk: NSObject {
 
     /// The folder the desk's program is in, from the last time it answered.
     var folder: String? {
-        let known = [UserDefaults.standard.string(forKey: "scenesFolder"), NSHomeDirectory() + "/Documents/Claude Local Work/Рождествена сценка"].compactMap { $0 }
-        return known.first { FileManager.default.fileExists(atPath: $0 + "/server.py") }
+        UserDefaults.standard.string(forKey: "scenesFolder").flatMap { FileManager.default.fileExists(atPath: $0 + "/server.py") ? $0 : nil }
     }
 
     /// Starts the desk's server, without a window of its own. Only a server started here is ever stopped here.
@@ -220,7 +219,7 @@ extension ScenesDesk: WKUIDelegate, WKNavigationDelegate {
 
     func webView(_ w: WKWebView, runJavaScriptAlertPanelWithMessage m: String, initiatedByFrame f: WKFrameInfo) async { _ = box(m, cancel: false) }
     func webView(_ w: WKWebView, runJavaScriptConfirmPanelWithMessage m: String, initiatedByFrame f: WKFrameInfo) async -> Bool { box(m, cancel: true) }
-    func webView(_ w: WKWebView, runJavaScriptTextInputPanelWithPrompt p: String, defaultText d: String?, initiatedByFrame f: WKFrameInfo) async -> String? { askForName(L10n.t("Scenes"), p, d ?? "") }
+    func webView(_ w: WKWebView, runJavaScriptTextInputPanelWithPrompt p: String, defaultText d: String?, initiatedByFrame f: WKFrameInfo) async -> String? { askForName(L10n.t("Plays"), p, d ?? "") }
     private func box(_ m: String, cancel: Bool) -> Bool {
         let a = NSAlert(); a.messageText = m; a.addButton(withTitle: L10n.t("OK")); if cancel { a.addButton(withTitle: L10n.t("Cancel")) }
         return a.runModal() == .alertFirstButtonReturn
@@ -256,7 +255,7 @@ struct ScenesWorkspace: View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 Image(systemName: "theatermasks").foregroundStyle(Signal.accent)
-                Text(L10n.t("Scenes##mode").uppercased()).font(Signal.sans(11, .bold)).tracking(1.2)
+                Text(L10n.t("Plays##mode").uppercased()).font(Signal.sans(11, .bold)).tracking(1.2)
                 Text(desk.place == .open ? L10n.t("Pictures, videos and words from the desk go to these screens, not to ProPresenter. Sound goes to the Mac's own output.") : "")
                     .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).lineLimit(1).truncationMode(.tail)
                 Spacer()
@@ -308,7 +307,7 @@ struct ScenesSettings: View {
     @State private var address = ScenesDesk.shared.address
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Toggle(L10n.t("Show the Scenes mode"), isOn: $desk.enabled)
+            Toggle(L10n.t("Show the Plays mode"), isOn: $desk.enabled)
             HStack {
                 Text(L10n.t("The desk's address")).foregroundStyle(Signal.inkMuted)
                 TextField(ScenesDesk.standardAddress, text: $address).labelsHidden().textFieldStyle(.roundedBorder).font(Signal.mono(12))

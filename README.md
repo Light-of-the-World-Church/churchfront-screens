@@ -1,27 +1,32 @@
-# Светлина - Екрани (Ekrani)
+# Screens (Светлина - Екрани)
 
-A presentation app for churches: songs, sermons, scripture, announcements and plays, with different content on every screen
-(an LED wall of any size, the stream, the stage, a foyer TV). The app opens in English; Bulgarian and German are in
-Settings → General → Language.
+A presentation app for churches: songs, sermons, scripture, announcements and stage plays, with different content on every screen
+(an LED wall of any size, the stream, the stage, a foyer TV). In Bulgarian its name is **Светлина - Екрани**; in English it is
+**Screens**. The app opens in English; Bulgarian and German are in Settings → General → Language.
 
 It is a changed version of [Churchfront Screens](https://github.com/Churchfront/churchfront-screens) 0.2.0 (Apache 2.0), who
-generously share their work. What is different is listed in [CHANGES-EKRANI.md](CHANGES-EKRANI.md); the operator's guide in Bulgarian
-is [Ekrani/Наръчник.md](Ekrani/Наръчник.md). It is not made, endorsed or supported by Churchfront LLC, and "Churchfront" is their trademark.
+generously share their work. It is not made, endorsed or supported by Churchfront LLC, and "Churchfront" is their trademark.
+
+| To see | Read |
+|---|---|
+| what Churchfront, or anyone else, can take from here, and how | **[FOR-CHURCHFRONT.md](FOR-CHURCHFRONT.md)** |
+| everything that is different, and every changed file | [CHANGES-SCREENS.md](CHANGES-SCREENS.md) |
+| how to use the app, in Bulgarian | [Screens/Наръчник.md](Screens/Наръчник.md) |
 
 | Branch | What is in it |
 |---|---|
 | `main` | our version |
 | `churchfront` | the original, exactly as Churchfront published it. Their news comes here first and is then merged into `main` |
+| `fix/…`, `build/…` | one repair each, on Churchfront's own code, ready for them to merge |
 
 - **Our name, mark and colours are a layer on top** (Settings → Branding, and `Sources/ScreensIdentity`). The names inside the code stay
   Churchfront's, so that their updates still fit and so that credit stays where it is due.
-- **Something useful for everyone?** It goes back to Churchfront as a separate pull request, one change at a time, without our name on it.
-- **Plays** are run by our *Scene Console*, a program of its own with its own repository. The Scenes mode here shows the console that
-  is running on the same Mac, so there is no second copy of it to keep up to date.
+- **Stage plays** are run by our *Stage Play Console*, a program of its own with its own repository. The Plays mode here shows the
+  console that is running on the same Mac, so there is no second copy of it to keep up to date.
 - **Never in this repository:** a church's library (songs, pictures, phone numbers), Bibles with rights, keys, or the built app.
 
 *(Български: програма за презентации в църквата, направена на основата на Churchfront Screens. Наръчникът е в
-[Ekrani/Наръчник.md](Ekrani/Наръчник.md).)*
+[Screens/Наръчник.md](Screens/Наръчник.md).)*
 
 The description below is the original one.
 

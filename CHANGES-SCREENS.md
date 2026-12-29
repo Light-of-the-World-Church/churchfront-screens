@@ -19,7 +19,7 @@ Bulgaria. Not made, endorsed or supported by Churchfront LLC.
 - **Picking from the media bin** opens a searchable list. The menus had every file of the bin in them and were made again at each change on the screens, a quarter of a second each time with 4790 files.
 - **A ceiling for pictures in memory**: the app kept every picture shown, at full size, until it quit (about 20 MB each on our screens).
 - **A new look keeps the foyer**: it starts with the screens that run on their own as they are now.
-- **Scenes mode**: the cue desk for plays inside the window, showing its pictures and words on these screens.
+- **Plays mode**: the cue desk for stage plays (our Stage Play Console) inside the window, showing its pictures and words on these screens.
 - **Bulgarian as a choice** (Settings, General, Language): the whole app and the phone remote. The app opens in English. Bible
   references and book names are read in Bulgarian too, and any Bible file can be added.
 - **ProPresenter's network addresses** the cue desk and other remotes use, and a mode that follows a ProPresenter.
@@ -28,13 +28,13 @@ Bulgaria. Not made, endorsed or supported by Churchfront LLC.
   marked "Ours".
 - **A look for each church** (Settings, Branding): name, logo, two colours, greys and corners, within limits. On air stays red and next stays
   green, everything stays where it is, and any picked colour is made readable. Kept in the library, read at launch.
-- **The Claude connector** has its own name, version and folder (Application Support/Ekrani), so both apps can be on one Mac. Settings says
+- **The Claude connector** has its own name, version and folder (Application Support/Screens), so both apps can be on one Mac. Settings says
   truly whether Claude has it, whether it is switched off or an older one, and when it was last used. It finds the open app again if the file
   that names it is taken away. Test copies can't be seen and never touch it.
 - **Its own name, mark and icon.** "Churchfront" is a trademark of Churchfront LLC and is used only to say what this is
   based on.
 
-## Files changed (157)
+## Files changed (158)
 
 - .github/workflows/build.yml
 - .gitignore
@@ -91,6 +91,7 @@ Bulgaria. Not made, endorsed or supported by Churchfront LLC.
 - Sources/CueScreens/Model/LenientDecoding.swift
 - Sources/CueScreens/Model/LibraryLocation.swift
 - Sources/CueScreens/Model/MediaCheck.swift
+- Sources/CueScreens/Model/Migration.swift
 - Sources/CueScreens/Model/Models.swift
 - Sources/CueScreens/Model/RichText.swift
 - Sources/CueScreens/Model/Store.swift
@@ -194,9 +195,10 @@ Bulgaria. Not made, endorsed or supported by Churchfront LLC.
 - Tools/make_app.sh
 - Vendor/DeckLinkSDK/README.md
 
-## Files added (94)
+## Files added (95)
 
-- CHANGES-EKRANI.md
+- CHANGES-SCREENS.md
+- FOR-CHURCHFRONT.md
 - Resources/Fonts/Figtree-Black.ttf
 - Resources/Fonts/Figtree-Bold.ttf
 - Resources/Fonts/Figtree-ExtraBold.ttf

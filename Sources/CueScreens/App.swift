@@ -207,7 +207,7 @@ final class KeyControl {
             Live.shared.perform(clear, source: "key")
             return true
         }
-        // Ours: in Scenes every key is the desk's (the space bar is its GO), never this app's slides.
+        // Ours: in Plays every key is the desk's (the space bar is its GO), never this app's slides.
         if UIState.shared.mode == .scenes { return false }
         // While a presentation is open for editing, keys belong to the editor, never to live output.
         if UIState.shared.editing { return false }

@@ -8,10 +8,24 @@ import Foundation
 enum Migration {
     /// Newest first: the first one found on disk wins.
     static let oldNames = ["CueScreen"]
-    static let oldBundleIDs = ["com.churchfront.cuescreen"]
+    static let oldBundleIDs = [AppIdentity.earlierBundleID, "com.churchfront.cuescreen"]
     private static let doneKey = "migratedToCueScreens"
 
+    /// Ours: the settings saved under this app's earlier bundle id come over once. What the operator has already set here stays, and the
+    /// bookkeeping stays behind, so saved keys still come across one at a time (`Keychain.get`). The old ones are left as they are.
+    static func takeOver(_ earlier: [String: Any]?, into defaults: UserDefaults) {
+        guard !defaults.bool(forKey: "migratedFromEarlierName") else { return }
+        defaults.set(true, forKey: "migratedFromEarlierName")
+        for (key, value) in earlier ?? [:] where defaults.object(forKey: key) == nil && !key.hasPrefix("keychainMigrated.") && !key.hasPrefix("migrated") {
+            defaults.set(value, forKey: key)
+        }
+    }
+
     static func runOnce() {
+        // Ours: before the check below, because our app always names its library. Never for a test copy.
+        if !TestCopy.on, Bundle.main.bundleIdentifier == AppIdentity.bundleID {
+            takeOver(UserDefaults.standard.persistentDomain(forName: AppIdentity.earlierBundleID), into: .standard)
+        }
         let env = ProcessInfo.processInfo.environment
         // Test runs point at a throwaway library and must never touch the real one.
         guard env["CUESCREENS_LIBRARY"] == nil else { return }
