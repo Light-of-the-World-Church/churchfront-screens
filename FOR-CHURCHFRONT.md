@@ -82,7 +82,9 @@ connector check, and the self-tests, 226 of 226. Alone, the same passed for
 
 **The whole of `screens`**, as it is now, on our Mac (a debug build, Swift 6.0): your suite with our additions 369 of 369, ours 227 of 227,
 the repairs from other churches' copies 42 of 42, the play console 22 of 22, and the 90 far jumps with no freeze. Fourteen things broken
-on purpose were all caught.
+on purpose were all caught. On GitHub, with Xcode 26.6 and macOS 26, by your `build.yml`:
+[373 of 373](https://github.com/Light-of-the-World-Church/churchfront-screens/actions/runs/52513730716), and the release build and the app
+bundle.
 
 Before pull request 34 and those repairs were added:
 
