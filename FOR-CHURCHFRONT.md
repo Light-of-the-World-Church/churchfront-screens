@@ -37,7 +37,7 @@ are easy to read on their own. **If you want one of these, tell us which, and we
 | What | Where to look | Notes |
 |---|---|---|
 | **A Bible in any language** from a file: USFM, OSIS, USFX, Zefania, OpenSong, a table or plain text | `Bible/BibleImport.swift`, `BibleShelf.swift`, `BibleBooks.swift` | Your issue 28. No Bible is included here |
-| **Other languages** for the app and the phone remote | `Model/Localization.swift`, `Resources/Locales/bg.json` (3084 texts), `de.json` (1284) | Builds on your pull request 19 and its German file. English stays the main one |
+| **Other languages** for the app and the phone remote | `Model/Localization.swift`, `Resources/Locales/bg.json` (3136 texts), `de.json` (1284) | Builds on your pull request 19 and its German file. English stays the main one |
 | **Screens and slides of any shape** | `Render/SlideRender.swift`, `Output/FrameCompositor.swift`, `UI/CanvasEditor.swift` | Words kept to a 16:9 middle on our wall |
 | **Choosing media from a searchable list** instead of a menu | `UI/MediaChooser.swift` | With 4790 files the menus held the window for a quarter of a second at each slide |
 | **A bar that is measured once** | `UI/FirstThatFits.swift` | Replaces `ViewThatFits` in the top bar, which measured every version of it at each slide |
@@ -54,6 +54,10 @@ code our changes are marked "Ours".
 
 `screens` also has the pull requests that were open on your repository (5, 7 to 22, 25, 27, 33, 34, 35, 37 and 38), with their authors
 kept in the history. They are their work, not ours.
+
+It also has repairs from three other churches' copies of your app, taken in December 2026. They are worth a look too:
+`andrewgribben/churchfront-screens`, `JoelFernandez0306/churchfront-screens` and `danielb56/churchfront-screens`. What we took from each
+is in [CHANGES-SCREENS.md](CHANGES-SCREENS.md) and, line by line, in `CHANGELOG.md`; the checks are in `SelfTests/TakenSelfTest.swift`.
 
 ## How it was tested
 

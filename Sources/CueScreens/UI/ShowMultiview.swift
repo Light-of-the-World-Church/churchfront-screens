@@ -47,6 +47,7 @@ struct ShowMultiview: View {
                 .onReceive(NotificationCenter.default.publisher(for: NSScroller.preferredScrollerStyleDidChangeNotification)) { _ in
                     scrollerStyle = NSScroller.preferredScrollerStyle
                 }
+                UnseenNotice()
                 PlayheadStrip()     // what is timed on the outputs, just above the meter
                 Hairline()
                 meterBar
@@ -81,7 +82,7 @@ struct ShowMultiview: View {
                     }
                 }
             HStack(spacing: 5) {
-                Circle().fill(s.output == .none || !live.showScreens ? Signal.inkSubtle : Signal.success).frame(width: 6, height: 6)
+                ScreenDot(screen: s)
                 Text(s.name).font(Signal.sans(12, .semibold)).lineLimit(1)
                 Spacer(minLength: 0)
                 Text(outputName(s)).font(Signal.mono(10)).foregroundStyle(Signal.inkSubtle).lineLimit(1)

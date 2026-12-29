@@ -220,7 +220,7 @@ final class Broadcast {
         compositor = c
         if let id = audioDeviceID, let dev = AVCaptureDevice(uniqueID: id) {
             let a = AudioCapture(device: dev)
-            try a.start()
+            do { try a.start() } catch { teardownIfIdle(); throw error }      // pressed again, it says so again
             audio = a
             let ls = LevelSink()
             a.add(ls)
@@ -278,9 +278,25 @@ final class Broadcast {
         recorder = nil
         recording = false
         r.finish { url in
-            Task { @MainActor in Live.shared.log(L10n.t("Saved \(url.lastPathComponent)")) }
+            let failed = r.failure
+            Task { @MainActor in
+                if let failed { Broadcast.shared.lastError = L10n.t("The recording wasn't finished: \(failed)") }
+                Live.shared.log(failed.map { L10n.t("\(url.lastPathComponent) wasn't finished: \($0)") } ?? L10n.t("Saved \(url.lastPathComponent)"))
+            }
         }
         teardownIfIdle()
+    }
+
+    /// For quitting: ends the recording and waits, a few seconds at most, until its file is whole.
+    func finishForQuit() {
+        guard recording, let r = recorder else { return }
+        compositor?.remove(r)
+        audio?.remove(r)
+        recorder = nil
+        recording = false
+        let done = DispatchSemaphore(value: 0)
+        r.finish { _ in done.signal() }
+        _ = done.wait(timeout: .now() + 5)
     }
 
     func startStreaming(key given: String? = nil) throws {
@@ -372,6 +388,7 @@ final class Recorder: FrameSink, AudioSink, @unchecked Sendable {
     init(url: URL, withAudio: Bool) throws {
         self.url = url
         writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+        writer.movieFragmentInterval = CMTime(seconds: 10, preferredTimescale: 600)      // a power cut costs ten seconds, not the file
         video = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 1920, AVVideoHeightKey: 1080,
             AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 12_000_000, AVVideoExpectedSourceFrameRateKey: 30,
@@ -392,6 +409,9 @@ final class Recorder: FrameSink, AudioSink, @unchecked Sendable {
         }
         guard writer.startWriting() else { throw writer.error ?? Broadcast.Problem(L10n.t("Couldn't start the recording.")) }
     }
+
+    /// Why the file isn't whole, once `finish` has called back; nil when it is.
+    var failure: String? { writer.status == .completed ? nil : writer.error?.localizedDescription ?? L10n.t("it had no pictures") }
 
     private func now() -> CMTime { CMClockGetTime(CMClockGetHostTimeClock()) }
 

@@ -29,7 +29,8 @@ enum LibraryLocation {
 
     /// Recordings go in Movies, in the app's folder there.
     static var recordingsFolder: URL {
-        appFolder(in: FileManager.default.urls(for: .moviesDirectory, in: .userDomainMask)[0])
+        if TestCopy.on { return FileManager.default.temporaryDirectory.appendingPathComponent("CueScreens test recordings") }     // never beside the real ones
+        return appFolder(in: FileManager.default.urls(for: .moviesDirectory, in: .userDomainMask)[0])
     }
     static var chosen: String? { UserDefaults.standard.string(forKey: key) }
     static var isCustom: Bool { chosen != nil }

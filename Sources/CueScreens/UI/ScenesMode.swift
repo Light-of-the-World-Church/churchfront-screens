@@ -23,7 +23,8 @@ final class ScenesDesk: NSObject {
     private static let testing = ProcessInfo.processInfo.environment.keys.contains { $0.hasPrefix("CUESCREENS_") && $0.hasSuffix("TEST") }
 
     static let standardAddress = "127.0.0.1:8765"
-    var address: String = env ?? UserDefaults.standard.string(forKey: "scenesAddress") ?? standardAddress {
+    /// A test copy only ever asks the address it was given, never the desk somebody may be running a play from.
+    var address: String = env ?? (testing ? "127.0.0.1:9" : UserDefaults.standard.string(forKey: "scenesAddress") ?? standardAddress) {
         didSet { UserDefaults.standard.set(address, forKey: "scenesAddress") }
     }
     /// The mode shows where the desk has been used, or once it is turned on in Settings.

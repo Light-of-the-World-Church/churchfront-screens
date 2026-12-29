@@ -18,7 +18,7 @@ struct EffectsEditor: View {
                 }.fixedSize().font(Signal.sans(11))
             }
             if effects.isEmpty { Text(L10n.t("None yet. Several can work together, from top to bottom.")).font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle) }
-            ForEach($effects) { $e in
+            ForEachByID($effects) { $e in
                 HStack(spacing: 6) {
                     Text(L10n.t(e.kind.title)).font(Signal.sans(12)).frame(width: 104, alignment: .leading).lineLimit(1)
                     if e.kind == .tint {

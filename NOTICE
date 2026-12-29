@@ -8,6 +8,12 @@ Added in this version: parts of the Syphon framework (Sources/SyphonBridge/Sypho
 Copyright 2010 bangnoise (Tom Butterworth) & vade (Anton Marini), all rights
 reserved, under the BSD license in Sources/SyphonBridge/Syphon/License.txt.
 
+Some repairs were taken from other public copies of Churchfront Screens, under
+the same Apache License 2.0: github.com/andrewgribben/churchfront-screens,
+github.com/JoelFernandez0306/churchfront-screens (Innovation Screens, made by
+Innovation Church) and github.com/danielb56/churchfront-screens (Daniel Barkho).
+CHANGES-SCREENS.md says which.
+
 ----------------------------------------------------------------------------
 
 Churchfront Screens

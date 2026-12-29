@@ -156,7 +156,7 @@ final class OutputWindows {
         })
         // The screens engine draws the outputs: this window keeps none of its own.
         if ScreensEngineLink.outputsElsewhere {
-            for (_, w) in windows { if w is OutputWindow { NSCursor.unhide() }; w.close() }
+            for (id, w) in windows { pointer(over: id, false); w.close() }
             windows = [:]; placed = [:]
             DeckLinkOutputs.shared.sync(screens: [])
             NDIOutputs.shared.sync(screens: [])
@@ -181,8 +181,11 @@ final class OutputWindows {
                 keep.insert(screen.id)
                 let key = "display:\(d.id):\(d.frame)"
                 if force || placed[screen.id] != key || windows[screen.id] == nil {
-                    windows[screen.id]?.close()
+                    // The new window goes up over the old one, so the display never shows the desktop between them.
+                    pointer(over: screen.id, false)
+                    let old = windows[screen.id]
                     windows[screen.id] = makeTakeover(screen, on: d)
+                    old?.close()
                     placed[screen.id] = key
                 }
             case .window:
@@ -204,7 +207,7 @@ final class OutputWindows {
             }
         }
         for (id, w) in windows where !keep.contains(id) {
-            if w is OutputWindow { NSCursor.unhide() }
+            pointer(over: id, false)
             w.close()
             windows[id] = nil
             placed[id] = nil
@@ -218,11 +221,21 @@ final class OutputWindows {
         LightsShareOutputs.shared.sync(screens: store.show.screens.filter(\.enabled))
     }
 
+    /// The outputs the pointer is over. macOS counts every hide and wants an unhide for each, so it is hidden once,
+    /// for the first, and shown again after the last, however many windows open and close under it.
+    private var pointerOver: Set<UUID> = []
+    private func pointer(over id: UUID, _ inside: Bool) {
+        let was = !pointerOver.isEmpty
+        if inside { pointerOver.insert(id) } else { pointerOver.remove(id) }
+        let now = !pointerOver.isEmpty
+        if now != was { if now { NSCursor.hide() } else { NSCursor.unhide() } }
+    }
+
     private func makeTakeover(_ screen: ScreenConfig, on d: DisplayInfo) -> NSWindow? {
         guard let ns = DisplayInfo.screen(for: d) else { return nil }
         let host = NSHostingView(rootView: ShapedScreen(screenID: screen.id)
             .ignoresSafeArea()
-            .onHover { inside in if inside { NSCursor.hide() } else { NSCursor.unhide() } })
+            .onHover { inside in OutputWindows.shared.pointer(over: screen.id, inside) })
         host.sizingOptions = []                      // the display sets the size, never the picture
         let w = OutputWindow(contentRect: ns.frame, styleMask: [.borderless], backing: .buffered, defer: false, screen: ns)
         w.contentView = host

@@ -76,10 +76,14 @@ final class Backups {
         return dest
     }
 
-    /// The newest `keep`; older ones go to the Trash.
+    /// The newest `keep` of the daily ones and the newest `keep` of the others; older ones go to the Trash. Counted
+    /// apart, so a day of restoring and trying doesn't push out last month.
     private func prune() {
-        let all = list()
-        for e in all.dropFirst(Self.keep) { try? FileManager.default.trashItem(at: e.folder, resultingItemURL: nil) }
+        for e in Self.tooOld(list()) { try? FileManager.default.trashItem(at: e.folder, resultingItemURL: nil) }
+    }
+
+    static func tooOld(_ all: [Entry]) -> [Entry] {
+        Array(all.filter { $0.note == "daily" }.dropFirst(keep)) + Array(all.filter { $0.note != "daily" }.dropFirst(keep))
     }
 
     func refresh() { entries = list() }
@@ -101,17 +105,22 @@ final class Backups {
         let dec = JSONDecoder(); dec.dateDecodingStrategy = .iso8601
         let show = try dec.decode(ShowConfig.self, from: Data(contentsOf: e.folder.appendingPathComponent("show.json")))
         let dir = e.folder.appendingPathComponent("Presentations")
-        let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
+        let files = try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
         let ps = files.filter { $0.pathExtension == "json" }.compactMap { try? dec.decode(Presentation.self, from: Data(contentsOf: $0)) }
         return Store.Snapshot(show: show, presentations: ps)
     }
 
     /// Puts a backup in place of the library: a backup of now first, then one undo step.
-    func restore(_ e: Entry) throws {
+    /// Returns how many of its presentations couldn't be read, so were left out.
+    @discardableResult
+    func restore(_ e: Entry) throws -> Int {
         let snap = try Self.read(e)
-        backUp(note: L10n.t("before restoring \(e.id)"))
+        guard backUp(note: L10n.t("before restoring \(e.id)")) != nil || Store.readOnly else {
+            throw CocoaError(.fileWriteUnknown, userInfo: [NSLocalizedDescriptionKey: L10n.t("A backup of now could not be made, so nothing was changed.")])
+        }
         Store.shared.restoreLibrary(snap, name: L10n.t("Restore backup"))
         Live.shared.log(L10n.t("Library: restored the backup from \(e.id)"))
         refresh()
+        return max(0, e.presentations - snap.presentations.count)
     }
 }

@@ -308,12 +308,18 @@ final class AudioDeck {
         }
     }
 
+    /// Tracks in a row that couldn't be opened.
+    @ObservationIgnored private var unplayable = 0
     private func start(_ m: MediaRef, fade: Double, loop: Bool) {
         guard let f = try? AVAudioFile(forReading: m.url) else {
             Live.shared.log(L10n.t("Couldn't play \(m.name)."))
-            if playlistID != nil { next() }
+            // Twice round, so a shuffled playlist gets to any track that does play; one whose files are all gone stops.
+            unplayable += 1
+            let tracks = playlistID.flatMap { id in Store.shared.show.audioPlaylists.first { $0.id == id } }?.tracks.count ?? 0
+            if unplayable < tracks * 2 { next() } else { unplayable = 0; if playlistID != nil { stop(fade: fade) } }
             return
         }
+        unplayable = 0
         generation += 1
         let gen = generation
         let crossfade = playing != nil && fade > 0

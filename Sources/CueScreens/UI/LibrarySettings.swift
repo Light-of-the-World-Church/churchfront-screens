@@ -79,7 +79,10 @@ struct LibrarySettings: View {
         .confirmationDialog(L10n.t("Restore the backup from \(restoring.map { Self.when.string(from: $0.date) } ?? "")?"),
                             isPresented: Binding(get: { restoring != nil }, set: { if !$0 { restoring = nil } }), presenting: restoring) { e in
             Button(L10n.t("Restore")) {
-                do { try backups.restore(e); note = L10n.t("Restored. Edit > Undo takes it back.") } catch { note = L10n.t("Couldn't read that backup: \(error.localizedDescription)") }
+                do {
+                    let left = try backups.restore(e)
+                    note = L10n.t("Restored. Edit > Undo takes it back.") + (left > 0 ? " " + L10n.t("Presentations that couldn't be read and were left out: \(left).") : "")
+                } catch { note = L10n.t("Couldn't read that backup: \(error.localizedDescription)") }
                 check()
             }
         } message: { e in

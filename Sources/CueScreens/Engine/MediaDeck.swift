@@ -15,6 +15,7 @@ final class MediaDeck {
         let feed = VideoFeed()
         var media: MediaRef?
         var endObserver: NSObjectProtocol?
+        var ended = false                   // played to its end, and not moved since
     }
 
     let slots = [Slot(), Slot()]
@@ -28,10 +29,12 @@ final class MediaDeck {
     nonisolated static let silent = ProcessInfo.processInfo.environment["CUESCREENS_SILENT"] != nil
 
     var current: Slot { slots[active] }
+    /// The front video has played to its end and rests on its last picture.
+    var heldAtEnd: Bool { current.media != nil && current.ended && current.player.rate == 0 }
 
     /// The mixer's slides-and-video fader times its main fader. Applied to the front video now.
     var gain: Float = AudioDeck.storedVideoGain() {
-        didSet { if let m = current.media { current.player.volume = Float(m.adjust?.volume ?? 1) * gain } }
+        didSet { if let m = current.media, !stopping.contains(m.id) { ramp(current.player, to: Float(m.adjust?.volume ?? 1) * gain, over: 0) } }     // a fade in under way ends here
     }
 
     /// The slot showing `m` (by id), else the one in front.
@@ -71,7 +74,8 @@ final class MediaDeck {
         s.player.isMuted = m.muted || Self.silent || ScreensEngineLink.outputsElsewhere   // the screens engine plays the sound
         let volume = Float(m.adjust?.volume ?? 1) * gain
         s.player.volume = overlap > 0.05 ? 0 : volume
-        if overlap > 0.05 { ramp(s.player, to: volume, over: overlap) }
+        ramp(s.player, to: volume, over: overlap)      // for a cut too: it ends the fade out of what this player had before
+        s.ended = false
         ramp(slots[old].player, to: 0, over: overlap)
         s.media = m
         let start = m.adjust?.inPoint ?? 0
@@ -81,6 +85,7 @@ final class MediaDeck {
         s.endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self, weak s] _ in
             MainActor.assumeIsolated {
                 guard let self, let s, s.media?.id == m.id else { return }
+                s.ended = m.endBehavior != .loop
                 switch m.endBehavior {
                 case .loop:
                     s.player.seek(to: CMTime(seconds: start, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)

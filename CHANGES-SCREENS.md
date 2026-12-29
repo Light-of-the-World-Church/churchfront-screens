@@ -26,6 +26,13 @@ Bulgaria. Not made, endorsed or supported by Churchfront LLC.
 - **Repairs**: the app no longer freezes when the live slide jumps far in a long service; an item picked in the playlist is shown in
   every window that has the playlist open (the first one used the request up); smaller fixes are in the code,
   marked "Ours".
+- **Repairs and ideas from other churches' copies**, taken with thanks, all under the same licence. From andrewgribben: dragging from
+  the media bin, streams that end cleanly, remotes that wait for a taken port, long and four-line lower thirds, two recordings in one
+  second, live inputs under the Video filter, website boxes. From JoelFernandez0306: screens that stayed on the last slide, trails around a
+  small video, lists found by id, Edit on the slide that was clicked. From danielb56 (Daniel Barkho): the Delete and number keys in Show
+  mode, damaged files kept safe, safer backups, recordings finished at quit, displays kept awake, sound fades, the search, the notice when
+  nobody sees the screens. The commits keep their authors where a commit could be taken whole; the rest names its source in the code or here.
+- **Open proposals to Churchfront that are already in here**: see FOR-CHURCHFRONT.md for the list and their authors.
 - **A look for each church** (Settings, Branding): name, logo, two colours, greys and corners, within limits. On air stays red and next stays
   green, everything stays where it is, and any picked colour is made readable. Kept in the library, read at launch.
 - **The Claude connector** has its own name, version and folder (Application Support/Screens), so both apps can be on one Mac. Settings says
@@ -34,7 +41,7 @@ Bulgaria. Not made, endorsed or supported by Churchfront LLC.
 - **Its own name, mark and icon.** "Churchfront" is a trademark of Churchfront LLC and is used only to say what this is
   based on.
 
-## Files changed (158)
+## Files changed (161)
 
 - .github/workflows/build.yml
 - .gitignore
@@ -90,6 +97,7 @@ Bulgaria. Not made, endorsed or supported by Churchfront LLC.
 - Sources/CueScreens/Model/Defaults.swift
 - Sources/CueScreens/Model/LenientDecoding.swift
 - Sources/CueScreens/Model/LibraryLocation.swift
+- Sources/CueScreens/Model/LowerThird.swift
 - Sources/CueScreens/Model/MediaCheck.swift
 - Sources/CueScreens/Model/Migration.swift
 - Sources/CueScreens/Model/Models.swift
@@ -110,6 +118,7 @@ Bulgaria. Not made, endorsed or supported by Churchfront LLC.
 - Sources/CueScreens/Render/Composite.swift
 - Sources/CueScreens/Render/FillSourceView.swift
 - Sources/CueScreens/Render/LayerTransition.swift
+- Sources/CueScreens/Render/LowerThirdView.swift
 - Sources/CueScreens/Render/MediaFilter.swift
 - Sources/CueScreens/Render/OutputWindows.swift
 - Sources/CueScreens/Render/SlideRender.swift
@@ -192,10 +201,11 @@ Bulgaria. Not made, endorsed or supported by Churchfront LLC.
 - Sources/NDIBridge/include/NDIBridge.h
 - Tools/build_release.sh
 - Tools/dev/bridge.py
+- Tools/dev/pco_mock.py
 - Tools/make_app.sh
 - Vendor/DeckLinkSDK/README.md
 
-## Files added (95)
+## Files added (113)
 
 - CHANGES-SCREENS.md
 - FOR-CHURCHFRONT.md
@@ -209,20 +219,28 @@ Bulgaria. Not made, endorsed or supported by Churchfront LLC.
 - Resources/Locales/bg.json
 - Resources/Locales/de.json
 - Resources/икона-1024.png
+- Screens/Наръчник.md
+- Screens/направи-приложение.sh
+- Screens/обнови.sh
+- Screens/сглоби.sh
 - Sources/CueScreens/Bible/BibleBooks.swift
 - Sources/CueScreens/Bible/BibleImport.swift
 - Sources/CueScreens/Bible/BibleShelf.swift
 - Sources/CueScreens/Control/NetWords.swift
 - Sources/CueScreens/Control/PresentationAPIHall.swift
+- Sources/CueScreens/Engine/StayAwake.swift
+- Sources/CueScreens/Import/PlanningCenterTemplate.swift
 - Sources/CueScreens/Import/ProPresenterLook.swift
 - Sources/CueScreens/Import/ProPresenterMedia.swift
 - Sources/CueScreens/Model/AppFormat.swift
 - Sources/CueScreens/Model/Arrival.swift
 - Sources/CueScreens/Model/ChurchBrand.swift
+- Sources/CueScreens/Model/LibrarySearch.swift
 - Sources/CueScreens/Model/Localization.swift
 - Sources/CueScreens/Model/LookExtras.swift
 - Sources/CueScreens/Model/MediaEffects.swift
 - Sources/CueScreens/Model/PlaylistBackground.swift
+- Sources/CueScreens/Model/PlaylistTemplates.swift
 - Sources/CueScreens/Model/SlideTemplates.swift
 - Sources/CueScreens/Model/SongParts.swift
 - Sources/CueScreens/Model/TestCopy.swift
@@ -235,11 +253,18 @@ Bulgaria. Not made, endorsed or supported by Churchfront LLC.
 - Sources/CueScreens/SelfTests/HallScreensSelfTest.swift
 - Sources/CueScreens/SelfTests/JumpSelfTest.swift
 - Sources/CueScreens/SelfTests/LooksSelfTest.swift
+- Sources/CueScreens/SelfTests/LowerThirdBuildSelfTest.swift
+- Sources/CueScreens/SelfTests/MediaDragSelfTest.swift
+- Sources/CueScreens/SelfTests/MediaFilterSelfTest.swift
 - Sources/CueScreens/SelfTests/OursSelfTest.swift
+- Sources/CueScreens/SelfTests/RecordingNameSelfTest.swift
 - Sources/CueScreens/SelfTests/ScenesSelfTest.swift
 - Sources/CueScreens/SelfTests/ServiceSelfTest.swift
 - Sources/CueScreens/SelfTests/ShotsSelfTest.swift
+- Sources/CueScreens/SelfTests/StreamLifecycleSelfTest.swift
+- Sources/CueScreens/SelfTests/TakenSelfTest.swift
 - Sources/CueScreens/UI/BrandSettings.swift
+- Sources/CueScreens/UI/ByID.swift
 - Sources/CueScreens/UI/EffectsEditor.swift
 - Sources/CueScreens/UI/FirstThatFits.swift
 - Sources/CueScreens/UI/LookControls.swift
@@ -248,9 +273,42 @@ Bulgaria. Not made, endorsed or supported by Churchfront LLC.
 - Sources/CueScreens/UI/PictureDrop.swift
 - Sources/CueScreens/UI/PlaylistBackgroundBar.swift
 - Sources/CueScreens/UI/PlaylistPlan.swift
+- Sources/CueScreens/UI/Quitting.swift
 - Sources/CueScreens/UI/ScenesMode.swift
+- Sources/CueScreens/UI/ScreenReach.swift
+- Sources/CueScreens/UI/TemplateSheet.swift
 - Sources/CueScreens/UI/TemplatesPanel.swift
 - Sources/ScreensIdentity/AppIdentity.swift
+- Sources/SyphonBridge/Syphon/License.txt
+- Sources/SyphonBridge/Syphon/README.md
+- Sources/SyphonBridge/Syphon/SyphonCFMessageReceiver.h
+- Sources/SyphonBridge/Syphon/SyphonCFMessageReceiver.m
+- Sources/SyphonBridge/Syphon/SyphonCFMessageSender.h
+- Sources/SyphonBridge/Syphon/SyphonCFMessageSender.m
+- Sources/SyphonBridge/Syphon/SyphonClientBase.h
+- Sources/SyphonBridge/Syphon/SyphonClientBase.m
+- Sources/SyphonBridge/Syphon/SyphonClientConnectionManager.h
+- Sources/SyphonBridge/Syphon/SyphonClientConnectionManager.m
+- Sources/SyphonBridge/Syphon/SyphonDispatch.c
+- Sources/SyphonBridge/Syphon/SyphonDispatch.h
+- Sources/SyphonBridge/Syphon/SyphonMessageQueue.h
+- Sources/SyphonBridge/Syphon/SyphonMessageQueue.m
+- Sources/SyphonBridge/Syphon/SyphonMessageReceiver.h
+- Sources/SyphonBridge/Syphon/SyphonMessageReceiver.m
+- Sources/SyphonBridge/Syphon/SyphonMessageSender.h
+- Sources/SyphonBridge/Syphon/SyphonMessageSender.m
+- Sources/SyphonBridge/Syphon/SyphonMessaging.h
+- Sources/SyphonBridge/Syphon/SyphonMessaging.m
+- Sources/SyphonBridge/Syphon/SyphonPrivate.h
+- Sources/SyphonBridge/Syphon/SyphonPrivate.m
+- Sources/SyphonBridge/Syphon/SyphonServerBase.h
+- Sources/SyphonBridge/Syphon/SyphonServerBase.m
+- Sources/SyphonBridge/Syphon/SyphonServerConnectionManager.h
+- Sources/SyphonBridge/Syphon/SyphonServerConnectionManager.m
+- Sources/SyphonBridge/Syphon/SyphonServerDirectory.h
+- Sources/SyphonBridge/Syphon/SyphonServerDirectory.m
+- Sources/SyphonBridge/Syphon/SyphonSubclassing.h
+- Sources/SyphonBridge/Syphon/Syphon_Prefix.pch
 - Sources/SyphonBridge/SyphonBridge.m
 - Sources/SyphonBridge/include/SyphonBridge.h
 - Vendor/DeckLinkSDK/include/DeckLinkAPI.h
@@ -262,4 +320,3 @@ Bulgaria. Not made, endorsed or supported by Churchfront LLC.
 - Vendor/DeckLinkSDK/include/DeckLinkAPIStreaming.h
 - Vendor/DeckLinkSDK/include/DeckLinkAPITypes.h
 - Vendor/DeckLinkSDK/include/DeckLinkAPIVersion.h
-- Sources/SyphonBridge/Syphon/ (parts of the Syphon framework, unchanged)

@@ -39,8 +39,13 @@ struct LowerThirdView: View {
     private func barWidth(_ l1: String, _ l2: String) -> Double {
         guard design.growsWithText else { return design.width }
         func measure(_ s: String, _ st: TextStyle) -> Double {
-            let f = NSFont(name: st.font, size: st.size) ?? NSFont.systemFont(ofSize: st.size, weight: .bold)
-            return s.split(separator: "\n").map { Double((st.cased(String($0)) as NSString).size(withAttributes: [.font: f]).width) + st.tracking * Double($0.count) }.max() ?? 0
+            let f = Self.measureFont(st)        // ours: at the weight it is drawn in; the light one is narrower, and the words shrank in their own bar
+            // Never narrower than the plain face: which one stands in for a missing weight is up to macOS.
+            let plain = NSFont(name: st.font, size: st.size) ?? NSFont.systemFont(ofSize: st.size, weight: .bold)
+            return s.split(separator: "\n").map { line in
+                let t = st.cased(String(line)) as NSString
+                return max(t.size(withAttributes: [.font: f]).width, t.size(withAttributes: [.font: plain]).width) + st.tracking * Double(line.count)
+            }.max() ?? 0
         }
         let logo = design.logoPath != nil ? design.height * 0.7 + design.padding * 0.6 : 0
         let accent = design.accent != nil && design.accentSide == .left ? design.accentSize : 0
@@ -49,7 +54,6 @@ struct LowerThirdView: View {
 
     /// The font the words are drawn in, for measuring: the style's family at its weight.
     private static func measureFont(_ st: TextStyle) -> NSFont {
-        let base = NSFont(name: st.font, size: st.size) ?? NSFont.systemFont(ofSize: st.size, weight: .bold)
         let w: NSFont.Weight = switch st.weight {
         case ..<150: .ultraLight
         case ..<250: .thin
@@ -60,6 +64,12 @@ struct LowerThirdView: View {
         case ..<750: .bold
         case ..<850: .heavy
         default: .black
+        }
+        // Ours: a font this Mac doesn't have is drawn in the one macOS puts in its place, so that one is measured, in its bold.
+        guard let base = NSFont(name: st.font, size: st.size) else {
+            let instead = CTFontCreateWithName(st.font as CFString, st.size, nil)
+            let bold = CTFontCreateCopyWithSymbolicTraits(instead, st.size, nil, .traitBold, .traitBold)
+            return (st.weight >= 550 ? bold ?? instead : instead) as NSFont
         }
         var traits: [NSFontDescriptor.TraitKey: Any] = [.weight: w.rawValue]
         if st.italic { traits[.symbolic] = NSFontDescriptor.SymbolicTraits.italic.rawValue }

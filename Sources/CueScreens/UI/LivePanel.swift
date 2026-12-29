@@ -402,6 +402,10 @@ struct OperatorPanel: View {
         return out
     }
 
+    /// How many of these panels are on the screen now. The number keys only work while there is one.
+    private static var onScreen = 0
+    static var showing: Bool { onScreen > 0 }
+
     /// Macro for number key n (1...9, then 0 for 10).
     static func macroForKey(_ n: Int, in s: ShowConfig) -> Macro? {
         let all = sections(s).flatMap(\.macros)
@@ -465,6 +469,7 @@ struct OperatorPanel: View {
             .disabled(ui.gate(.macros) == .locked)
         }
         .frame(maxHeight: .infinity, alignment: .top)
+        .onAppear { Self.onScreen += 1 }.onDisappear { Self.onScreen -= 1 }
     }
 
     private var toolbar: some View {

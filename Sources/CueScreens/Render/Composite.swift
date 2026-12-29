@@ -32,8 +32,10 @@ struct ScreenComposite: View {
         let shownMedia: MediaRef? = !look.layers.contains(.media) ? nil
             : canvas.map { live.media(onCanvas: $0) } ?? (live.media ?? (live.logo ? store.show.logo : nil))
         let ownCanvasMedia = canvas.map { live.canvasMedia[$0.id] != nil } ?? false
-        let slideShown = slideItem(look)
-        let announce = announcementItem(look)
+        var slideShown = slideItem(look)
+        var announce = announcementItem(look)
+        slideShown?.background = shownMedia == nil
+        announce?.background = shownMedia == nil
         let words = screen?.wordsCanvas ?? canvasSize
         return ZStack {
             Color.black
@@ -64,14 +66,14 @@ struct ScreenComposite: View {
                     if let lt = s.lowerThird {
                         FitDesign { LowerThirdView(design: lt, words: s.slide.plainText) }.environment(\.buildStart, s.start)
                     } else {
-                        SlideCanvas(slide: s.slide, theme: s.theme, drawThemeBackground: shownMedia == nil, live: true)
+                        SlideCanvas(slide: s.slide, theme: s.theme, drawThemeBackground: s.background, live: true)
                             .environment(\.buildStart, s.start)
                             .environment(\.buildClicks, s.clicks)
                     }
                 }
                 LayerTransition(key: announce?.key, item: announce, transition: ownWords ?? live.announceTransitionNow, opaque: false,
                                 exitLength: { $0.outLength }) { s in
-                    SlideCanvas(slide: s.slide, theme: s.theme, drawThemeBackground: shownMedia == nil, live: true)
+                    SlideCanvas(slide: s.slide, theme: s.theme, drawThemeBackground: s.background, live: true)
                         .environment(\.buildStart, s.start)
                 }
                 if look.layers.contains(.props) {
@@ -165,6 +167,9 @@ struct ScreenComposite: View {
 
 /// A slide as one layer shows it.
 struct ShownSlide: Equatable {
+    /// Its theme's background is drawn: no media behind it. Kept with the slide, so one leaving for a picture or
+    /// video fades out whole instead of dropping its background first.
+    var background = true
     var slide: Slide
     var theme: Theme
     /// When it went live, for text builds; nil draws it finished.

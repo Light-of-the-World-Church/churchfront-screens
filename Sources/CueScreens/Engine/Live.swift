@@ -128,6 +128,8 @@ final class Live {
     }
 
     var currentSlide: PlaySlide? { playSlide(slide) }
+    /// The live slide, when it is one of this presentation's.
+    func slideID(of presentation: UUID) -> UUID? { slide?.presentationID == presentation ? currentSlide?.slide.id : nil }
 
     /// How many Next presses a slide's On Each Next builds take: the most any of its text boxes needs.
     static func clickSteps(_ s: Slide, theme: Theme) -> Int {
@@ -302,7 +304,10 @@ final class Live {
                 Store.shared.editShow { $0.timers[i].kind = .countdown; $0.timers[i].duration = seconds }
             }
             timers[id] = TimerRun(running: true, startedAt: Date())
-        case .playMedia(let m): playMedia(m)
+        case .playMedia(let m):
+            // One resting on its last picture starts over when it is pressed again. A slide's own background never does:
+            // that goes straight to `playMedia`.
+            if let up = media, up.kind == .video, m.kind == .video, m.showsSame(as: up), MediaDeck.shared.heldAtEnd { playMedia(m, again: true) } else { playMedia(m) }
         case .canvasMedia(let c, let m): playOnCanvas(c, m)
         case .spanCanvas(let c, let on):
             Store.shared.editShow { s in
@@ -556,10 +561,12 @@ final class Live {
     /// Puts `m` on the media layer (or plays it, for audio). The same file
     /// already showing, with the same adjustments, keeps playing instead of
     /// starting over, so a background shared by a run of slides is seamless.
-    func playMedia(_ m: MediaRef, transition: Transition? = nil) {
+    func playMedia(_ asked: MediaRef, transition: Transition? = nil, again: Bool = false) {
+        var m = asked
+        if again { m.id = UUID() }          // so the screens go over to the new player, and the old one's stop doesn't touch it
         if let transition { mediaTransitionNow = transition }
         let overlap = mediaOverlap
-        if m.kind != .audio, m.showsSame(as: media) {
+        if !again, m.kind != .audio, m.showsSame(as: media) {
             if m.kind == .video { MediaDeck.shared.keep(media!) }
             return
         }

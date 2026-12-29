@@ -172,7 +172,7 @@ struct Inspector: View {
                 .clipShape(RoundedRectangle(cornerRadius: 3))
                 .overlay(RoundedRectangle(cornerRadius: 3).stroke(Brand.line))
             HStack(spacing: 4) {
-                Circle().fill(s.output == .none || !live.showScreens ? Signal.inkSubtle : Signal.success).frame(width: 6, height: 6)
+                ScreenDot(screen: s)
                 Text(s.name).font(Signal.sans(12, .semibold)).lineLimit(1)
                 Spacer(minLength: 0)
                 Text(outputName(s)).font(Signal.mono(10)).foregroundStyle(Signal.inkSubtle).lineLimit(1)

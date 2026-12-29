@@ -104,7 +104,7 @@ extension BugfixSelfTest {
         store.editShow { s in s.screens.append(screen); s.lowerThirds.append(lt); s.looks.append(look); s.lookID = look.id }
         let ci = CIContext()
         func image(_ c: FrameCompositor, _ name: String) -> CGImage? {
-            let img = c.frameImage()
+            let img = c.renderFrame().map { CIImage(cvPixelBuffer: $0) } ?? CIImage.empty()      // what the output sends
             guard let cg = ci.createCGImage(img, from: CGRect(x: 0, y: 0, width: 960, height: 540)) else { return nil }
             try? NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent(name + ".png"))
             return cg

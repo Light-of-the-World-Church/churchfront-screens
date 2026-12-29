@@ -64,6 +64,11 @@ struct LowerThird: Codable, Hashable, Identifiable {
 
     init(name: String) { self.name = name }
 
+    enum CodingKeys: String, CodingKey {
+        case id, name, position, width, height, margin, bottom, padding, growsWithText, bar, barGradient, corner, accent, accentSide, accentSize, logoPath
+        case split, line1, line2, lineGap, motion, duration, textBuild, textDelay
+    }
+
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = LowerThird(name: "Lower third")
@@ -91,6 +96,24 @@ struct LowerThird: Codable, Hashable, Identifiable {
         duration = (try? c.decode(Double.self, forKey: .duration)) ?? d.duration
         textBuild = c.contains(.textBuild) ? (try? c.decode(TextAnimation.self, forKey: .textBuild)) : d.textBuild
         textDelay = (try? c.decode(Double.self, forKey: .textDelay)) ?? d.textDelay
+    }
+
+    /// Written as it is read: a bar with no accent, or with no word build, says so. Left out, both came back with the
+    /// starting ones at the next launch.
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id); try c.encode(name, forKey: .name)
+        try c.encode(position, forKey: .position); try c.encode(width, forKey: .width); try c.encode(height, forKey: .height)
+        try c.encode(margin, forKey: .margin); try c.encode(bottom, forKey: .bottom); try c.encode(padding, forKey: .padding)
+        try c.encode(growsWithText, forKey: .growsWithText)
+        try c.encode(bar, forKey: .bar); try c.encodeIfPresent(barGradient, forKey: .barGradient); try c.encode(corner, forKey: .corner)
+        try c.encode(accent, forKey: .accent)               // null for none
+        try c.encode(accentSide, forKey: .accentSide); try c.encode(accentSize, forKey: .accentSize)
+        try c.encodeIfPresent(logoPath, forKey: .logoPath)
+        try c.encode(split, forKey: .split); try c.encode(line1, forKey: .line1); try c.encode(line2, forKey: .line2); try c.encode(lineGap, forKey: .lineGap)
+        try c.encode(motion, forKey: .motion); try c.encode(duration, forKey: .duration)
+        try c.encode(textBuild, forKey: .textBuild)         // null for none
+        try c.encode(textDelay, forKey: .textDelay)
     }
 
     /// The words split into the two lines.

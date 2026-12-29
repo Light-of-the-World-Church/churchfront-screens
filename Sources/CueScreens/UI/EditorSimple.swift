@@ -349,7 +349,7 @@ struct SlideThumbRail: View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: 14) {
-                    ForEach($presentation.groups) { $g in
+                    ForEachByID($presentation.groups) { $g in
                         VStack(alignment: .leading, spacing: 5) {
                             HStack(spacing: 6) {
                                 RoundedRectangle(cornerRadius: 2).fill(g.color.color).frame(width: 8, height: 8)
@@ -365,11 +365,11 @@ struct SlideThumbRail: View {
                                         .id(s.id)
                                         .onTapGesture { NSApp.keyWindow?.makeFirstResponder(nil); groupID = g.id; slideID = s.id }
                                         .contextMenu {
-                                            Button(L10n.t("Duplicate slide")) { var c = s; c.id = UUID(); g.slides.insert(c, at: i + 1); groupID = g.id; slideID = c.id }
+                                            Button(L10n.t("Duplicate slide")) { var c = s; c.id = UUID(); g.slides.insert(c, at: min(i + 1, g.slides.count)); groupID = g.id; slideID = c.id }
                                             Button(L10n.t("Delete slide"), role: .destructive) {
                                                 // Stay on a neighbouring slide rather than blanking the editor.
                                                 if s.id == slideID { slideID = i + 1 < g.slides.count ? g.slides[i + 1].id : (i > 0 ? g.slides[i - 1].id : nil) }
-                                                g.slides.remove(at: i)
+                                                g.slides.removeAll { $0.id == s.id }
                                                 if slideID == nil, let ng = presentation.groups.first(where: { !$0.slides.isEmpty }) { groupID = ng.id; slideID = ng.slides[0].id }
                                             }
                                         }
@@ -390,7 +390,7 @@ struct SlideThumbRail: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 6) {
-                    ForEach($presentation.groups) { $g in
+                    ForEachByID($presentation.groups) { $g in
                         HStack(spacing: 6) {
                             RoundedRectangle(cornerRadius: 2).fill(g.color.color).frame(width: 8, height: 8)
                             Text(g.name).font(Signal.sans(10, .bold)).tracking(0.6).textCase(.uppercase).foregroundStyle(Signal.inkMuted).lineLimit(1)
@@ -405,11 +405,11 @@ struct SlideThumbRail: View {
                                 .id(s.id)
                                 .onTapGesture { NSApp.keyWindow?.makeFirstResponder(nil); groupID = g.id; slideID = s.id }
                                 .contextMenu {
-                                    Button(L10n.t("Duplicate slide")) { var c = s; c.id = UUID(); g.slides.insert(c, at: i + 1); groupID = g.id; slideID = c.id }
+                                    Button(L10n.t("Duplicate slide")) { var c = s; c.id = UUID(); g.slides.insert(c, at: min(i + 1, g.slides.count)); groupID = g.id; slideID = c.id }
                                     Button(L10n.t("Delete slide"), role: .destructive) {
                                                 // Stay on a neighbouring slide rather than blanking the editor.
                                                 if s.id == slideID { slideID = i + 1 < g.slides.count ? g.slides[i + 1].id : (i > 0 ? g.slides[i - 1].id : nil) }
-                                                g.slides.remove(at: i)
+                                                g.slides.removeAll { $0.id == s.id }
                                                 if slideID == nil, let ng = presentation.groups.first(where: { !$0.slides.isEmpty }) { groupID = ng.id; slideID = ng.slides[0].id }
                                             }
                                 }

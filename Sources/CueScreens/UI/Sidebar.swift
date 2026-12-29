@@ -97,10 +97,7 @@ struct Sidebar: View {
     private var filtered: [Presentation] {
         let q = ui.search.trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty else { return store.presentations }
-        return store.presentations.filter {
-            $0.name.localizedCaseInsensitiveContains(q) ||
-            $0.groups.contains { g in g.slides.contains { $0.plainText.localizedCaseInsensitiveContains(q) } }
-        }
+        return LibrarySearch.hits(store.presentations, q).map(\.presentation)      // by name first, then by the words
     }
 
     private var filteredPlaylists: [Playlist] {

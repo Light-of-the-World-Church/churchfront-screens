@@ -33,6 +33,7 @@ struct CueScreensApp: App {
         Window(AppIdentity.name, id: "main") {
             MainView()
                 .connectorConfirmations()   // claude asks before deleting
+                .background(CloseAsks())    // the red button asks first, and Cancel leaves the window as it was
                 .preferredColorScheme(.dark)
                 .frame(minWidth: 1180, minHeight: 720)
         }
@@ -86,6 +87,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             AppLaunch.startServices()
             KeyControl.shared.install()
             Watchdog.shared.start()
+            StayAwake.shared.start()
+            Quitting.watch()
             if !TestCopy.on {
                 Backups.shared.start()               // slides and settings, daily
                 let gone = MediaCheck.missing().count
@@ -109,7 +112,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             BundleSelfTest.runIfAsked()
             HallScreensSelfTest.runIfAsked()      // ours
             JumpSelfTest.runIfAsked()             // ours
-            OursSelfTest.runIfAsked(); ScenesSelfTest.runIfAsked(); ServiceSelfTest.runIfAsked(); ShotsSelfTest.runIfAsked()             // ours
+            OursSelfTest.runIfAsked(); TakenSelfTest.runIfAsked(); ScenesSelfTest.runIfAsked(); ServiceSelfTest.runIfAsked(); ShotsSelfTest.runIfAsked()             // ours
             #endif
         }
         // Test copies stay in the background, behind the operator's work.
@@ -143,6 +146,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             a.informativeText = showing.isEmpty
                 ? L10n.t("Your library is saved.")
                 : L10n.t("The screens are showing \(ListFormatter.localizedString(byJoining: showing)), and they'll go dark. Your library is saved.")
+            if Broadcast.shared.recording { a.informativeText += " " + L10n.t("The recording stops, and its file is finished first.") }
+            if Quitting.panelOpen { a.informativeText += " " + L10n.t("The panel that is open closes unfinished.") }
             let cancel = a.addButton(withTitle: L10n.t("Cancel"))
             let quit = a.addButton(withTitle: L10n.t("Quit"))
             cancel.keyEquivalent = "\r"
@@ -160,10 +165,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ note: Notification) {
         Store.shared.saveNow()
+        MainActor.assumeIsolated { Broadcast.shared.finishForQuit() }        // a recording's file is finished first
         LibraryLock.release()                       // the next Mac opens it without a warning
         // Quit stops the screens engine too; Relaunch leaves it holding the screens.
         MainActor.assumeIsolated { ScreensEngineLink.shared.quitAll() }
-        MainActor.assumeIsolated { DeckLinkOutputs.shared.closeAll(); LightsShareOutputs.shared.closeAll(); SyphonOutputs.shared.closeAll() }
+        MainActor.assumeIsolated { NDIOutputs.shared.closeAll(); DeckLinkOutputs.shared.closeAll(); LightsShareOutputs.shared.closeAll(); SyphonOutputs.shared.closeAll() }
         // The connector's bridge file goes with the app, so helpers never dial a dead port.
         MainActor.assumeIsolated { MCPBridge.shared.stop() }
         MainActor.assumeIsolated { ScenesDesk.shared.quit() }      // ours: only a desk server started from here
@@ -232,8 +238,9 @@ final class KeyControl {
         case 123, 126, 116: live.perform(.previous, source: "key"); return true      // left, up, page up
         default: break
         }
-        // In Show mode the number keys run the macros, in the order the operator panel numbers them.
-        if UIState.shared.showMode, e.modifierFlags.intersection([.shift, .option, .control]).isEmpty,
+        // In Show mode the number keys run the macros, in the order the operator panel numbers them, and only while the
+        // macros can be seen: a number brushed by accident does nothing the operator can't see coming.
+        if UIState.shared.showMode, OperatorPanel.showing, e.modifierFlags.intersection([.shift, .option, .control]).isEmpty,
            let ch = e.charactersIgnoringModifiers, ch.count == 1, let d = Int(ch),
            let m = OperatorPanel.macroForKey(d == 0 ? 10 : d, in: Store.shared.show) {
             live.perform(.macro(m.id), source: "key")
@@ -291,6 +298,9 @@ final class KeyControl {
         case "x", "delete":
             // Edit > Undo puts it back, so Delete needs no question.
             guard let id = selected, let at = SlideClipboard.locate(id, in: p) else { return false }
+            // In Show mode a click both selects a slide and puts it up, so this key would take away what the hall is
+            // looking at. There the slide's own menu deletes it, and asks first. Anywhere, the slide that is live stays.
+            if ui.showMode || Live.shared.slideID(of: pid) == id { NSSound.beep(); return true }
             if key == "x" { guard SlideClipboard.copy([id], from: pid) else { return false } }
             SlideClipboard.delete(id, in: pid)
             let slides = Store.shared.presentation(pid)?.groups[safe: at.group]?.slides ?? []

@@ -371,7 +371,7 @@ struct MIDIPage: View {
             for a in m.actions { if case .sendMIDI(let port, _, let ch, _, _) = a { seen.insert("\(port)\u{1}\(ch)") } }
             for k in seen { counts[k, default: 0] += 1 }
         }
-        return counts.map { k, n in let p = k.split(separator: "\u{1}"); return Out(port: String(p[0]), channel: Int(p[1]) ?? 0, count: n) }
+        return counts.map { k, n in let p = k.split(separator: "\u{1}", omittingEmptySubsequences: false); return Out(port: String(p[0]), channel: Int(p[1]) ?? 0, count: n) }
             .sorted { ($0.port, $0.channel) < ($1.port, $1.channel) }
     }
 
