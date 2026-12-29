@@ -14,7 +14,7 @@ needs anything else from this repository, and none has our name or colours in it
 | Branch | What it repairs | Your issue |
 |---|---|---|
 | `fix/stream-program-quits` | **Go Live could close the whole app.** When ffmpeg quits at once (a wrong key, no network) the app was still writing to it, and macOS ends a program that does that. Now the stream stops and says why. | probably 40; its report has no crash log, so we can't be sure |
-| `fix/far-jump-freeze` | **The app stopped answering after a far jump** in a long playlist. A lazy grid inside a lazy stack kept changing its guesses of the heights. Now every place is worked out before anything is drawn. | 39 |
+| `fix/far-jump-freeze` | **The app stopped answering after a far jump** in a long playlist. A lazy grid inside a lazy stack kept changing its guesses of the heights. Now every place is worked out before anything is drawn. | 39; pull request [44](https://github.com/Churchfront/churchfront-screens/pull/44) |
 | `fix/picture-memory` | **Memory grew all through a service.** Every picture shown stayed in memory, at full size, until the app quit. Now the ones asked for lately stay, up to a set size. | pull request [42](https://github.com/Churchfront/churchfront-screens/pull/42) |
 | `build/older-tools` | **It builds with Xcode 16 too** (Swift 6.0, macOS 15 SDK). The two features that need the macOS 26 SDK are left out of such a build. Nothing changes with Xcode 26. | – |
 
@@ -27,7 +27,8 @@ git diff cd7c99b screens-bg/fix/far-jump-freeze      # what it changes
 git merge screens-bg/fix/far-jump-freeze             # or cherry-pick its single commit
 ```
 
-The memory repair is open as your pull request 42; the other two follow as soon as each has been built alone with Xcode 26.
+The memory and the freeze repairs are open as your pull requests 42 and 44; the first one follows as soon as it has been built alone
+with Xcode 26.
 
 ## On `screens`: larger things, by part
 
@@ -75,8 +76,9 @@ silent and out of sight):
 They merge with each other cleanly, except for the lines in `CHANGELOG.md`: keep both.
 
 The four together were also built on GitHub with **Xcode 26.6** by your own `build.yml`: debug and release builds, the app bundle, the
-connector check, and the self-tests, 226 of 226. `fix/picture-memory` has passed
-[the same alone](https://github.com/Light-of-the-World-Church/churchfront-screens/actions/runs/52496676451).
+connector check, and the self-tests, 226 of 226. Alone, the same passed for
+[`fix/picture-memory`](https://github.com/Light-of-the-World-Church/churchfront-screens/actions/runs/52496676451) and
+[`fix/far-jump-freeze`](https://github.com/Light-of-the-World-Church/churchfront-screens/actions/runs/52496678224).
 
 **The whole of `screens`**, as it is now, on our Mac (a debug build, Swift 6.0): your suite with our additions 369 of 369, ours 227 of 227,
 the repairs from other churches' copies 42 of 42, the play console 22 of 22, and the 90 far jumps with no freeze. Fourteen things broken
