@@ -53,7 +53,7 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 ### Fixed
 - Dragging a picture or video from the media bin no longer quits the app. The drag offered the item as a file URL
   but couldn't hand one out, and a drop target that asked for it hit CoreTransferable's "Expected URL" trap.
-  Media bin items now hand out their file; other commands turn the drop down.
+  Media bin items now hand out their file, to drops in this app only; other commands turn the drop down.
 - Ending a stream could leave ffmpeg running and still sending: the sound input never ends by itself, and the
   stop waited behind a write that ffmpeg was no longer reading. ffmpeg now gets `-shortest`, the app's pipe ends are
   close-on-exec, and stopping sends SIGTERM after 3 s and SIGKILL after 6 s without waiting on the write queue.
