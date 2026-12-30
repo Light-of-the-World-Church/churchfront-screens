@@ -21,7 +21,7 @@ needs anything else from this repository, and none has our name or colours in it
 To look at one, or to take it:
 
 ```sh
-git remote add screens-bg https://github.com/Light-of-the-World-Church/churchfront-screens.git
+git remote add screens-bg https://github.com/Light-of-the-World-Church/light-screens.git
 git fetch screens-bg
 git diff cd7c99b screens-bg/fix/far-jump-freeze      # what it changes
 git merge screens-bg/fix/far-jump-freeze             # or cherry-pick its single commit
@@ -76,14 +76,14 @@ They merge with each other cleanly, except for the lines in `CHANGELOG.md`: keep
 
 The four together were also built on GitHub with **Xcode 26.6** by your own `build.yml`: debug and release builds, the app bundle, the
 connector check, and the self-tests, 226 of 226. Alone, the same passed for
-[`fix/stream-program-quits`](https://github.com/Light-of-the-World-Church/churchfront-screens/actions/runs/52496675989),
-[`fix/picture-memory`](https://github.com/Light-of-the-World-Church/churchfront-screens/actions/runs/52496676451) and
-[`fix/far-jump-freeze`](https://github.com/Light-of-the-World-Church/churchfront-screens/actions/runs/52496678224).
+[`fix/stream-program-quits`](https://github.com/Light-of-the-World-Church/light-screens/actions/runs/52496675989),
+[`fix/picture-memory`](https://github.com/Light-of-the-World-Church/light-screens/actions/runs/52496676451) and
+[`fix/far-jump-freeze`](https://github.com/Light-of-the-World-Church/light-screens/actions/runs/52496678224).
 
 **The whole of `screens`**, as it is now, on our Mac (a debug build, Swift 6.0): your suite with our additions 369 of 369, ours 227 of 227,
 the repairs from other churches' copies 42 of 42, the play console 22 of 22, and the 90 far jumps with no freeze. Fourteen things broken
 on purpose were all caught. On GitHub, with Xcode 26.6 and macOS 26, by your `build.yml`:
-[373 of 373](https://github.com/Light-of-the-World-Church/churchfront-screens/actions/runs/52513730716), and the release build and the app
+[373 of 373](https://github.com/Light-of-the-World-Church/light-screens/actions/runs/52513730716), and the release build and the app
 bundle.
 
 Before pull request 34 and those repairs were added:

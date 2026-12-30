@@ -1,8 +1,8 @@
-# Screens (Светлина - Екрани)
+# Light Screens (Светлина - Екрани)
 
 A presentation app for churches: songs, sermons, scripture, announcements and stage plays, with different content on every screen
 (an LED wall of any size, the stream, the stage, a foyer TV). In Bulgarian its name is **Светлина - Екрани**; in English it is
-**Screens**. The app opens in English; Bulgarian and German are in Settings → General → Language.
+**Light Screens** (the app itself and its folders still say *Screens*). The app opens in English; Bulgarian and German are in Settings → General → Language.
 
 It is a fork, a changed version of [Churchfront Screens](https://github.com/Churchfront/churchfront-screens) 0.2.0 (Apache 2.0), who
 generously share their work. It is not made, endorsed or supported by Churchfront LLC, and "Churchfront" is their trademark.
@@ -21,7 +21,7 @@ generously share their work. It is not made, endorsed or supported by Churchfron
 
 - **Our name, mark and colours are a layer on top** (Settings → Branding, and `Sources/ScreensIdentity`). The names inside the code stay
   Churchfront's, so that their updates still fit and so that credit stays where it is due.
-- **Stage plays** are run by our [Stage Play Console](https://github.com/Light-of-the-World-Church/stage-play-console), a program of its own with its own repository. The Plays mode here shows the
+- **Stage plays** are run by our [Light Stage Play Console](https://github.com/Light-of-the-World-Church/light-stage-play-console), a program of its own with its own repository. The Plays mode here shows the
   console that is running on the same Mac, so there is no second copy of it to keep up to date.
 - **Never in this repository:** a church's library (songs, pictures, phone numbers), Bibles with rights, keys, or the built app.
 
